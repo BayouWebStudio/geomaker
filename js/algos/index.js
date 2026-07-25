@@ -67,13 +67,3 @@ export const ALGORITHMS = [
 export function algoById(id) {
   return ALGORITHMS.find((a) => a.id === id) || ALGORITHMS[0];
 }
-
-// The free tier on iOS (everything is free on the open web build). Eleven
-// picks, six of them touch-interactive — the fun is free to feel: comb the
-// marbling, fracture kintsugi, drag voronoi cells, lens-bend the maze, move
-// the op-art focus, morph the fractal. The deep Japanese collection (beyond
-// seigaiha) stays part of the unlock.
-export const FREE_ALGO_IDS = [
-  'flow', 'flower', 'mandala', 'truchet', 'seigaiha',
-  'suminagashi', 'kintsugi', 'voronoi', 'maze', 'opart', 'mandelbrot',
-];

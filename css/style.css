@@ -523,50 +523,6 @@ button:focus-visible {
   pointer-events: none;
 }
 
-/* padlock on gated pattern cards (body.gated + .thumb.locked) */
-.lock-badge {
-  display: none;
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: rgba(8, 10, 14, 0.78);
-  place-items: center;
-  pointer-events: none;
-}
-
-.lock-badge svg {
-  width: 12px;
-  height: 12px;
-  fill: none;
-  stroke: #ffd479;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.thumb.locked .lock-badge {
-  display: grid;
-}
-
-.thumb.locked canvas {
-  opacity: 0.72;
-}
-
-/* the "unlock all" chip only exists while gated */
-.chip-pro {
-  border-color: rgba(255, 212, 121, 0.5);
-  background: rgba(255, 212, 121, 0.12);
-  color: #ffd479;
-  font-weight: 600;
-}
-
-body:not(.gated) .chip-pro {
-  display: none;
-}
-
 .thumb-del {
   position: absolute;
   top: 5px;
@@ -982,35 +938,35 @@ body.immersive #dock {
   color: var(--text);
 }
 
-/* ---------- unlock sheet ---------- */
+/* ---------- Vesica Studio promo card ---------- */
 
-.paywall-card {
+.promo-card {
   max-width: 340px;
   text-align: center;
 }
 
-.paywall-list {
+.promo-list {
   margin: 16px 0 0;
   padding: 0;
   list-style: none;
   text-align: left;
 }
 
-.paywall-list li {
+.promo-list li {
   position: relative;
   padding: 6px 0 6px 26px;
   font-size: 12.5px;
   line-height: 1.5;
 }
 
-.paywall-list li::before {
+.promo-list li::before {
   content: '✦';
   position: absolute;
   left: 4px;
   color: var(--accent);
 }
 
-.paywall-buy {
+.promo-buy {
   display: block;
   width: 100%;
   margin-top: 18px;
@@ -1026,7 +982,7 @@ body.immersive #dock {
   transition: transform 0.08s;
 }
 
-.paywall-buy:active {
+.promo-buy:active {
   transform: scale(0.97);
 }
 

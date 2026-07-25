@@ -20,37 +20,30 @@ Shared with the Vesica Studio listing (same developer account).
 | Marketing URL (optional) | **https://vesica.studio** |
 | Privacy Policy URL | **https://vesica.studio/geomaker-privacy.html** (deploy `site/vesica.studio/geomaker-privacy.html` to the vesica-landing repo's `public/` folder first — see `site/vesica.studio/README.md`) |
 | Support email (App Review contact) | **support@vesica.studio** |
-| Price | Free (with a one-time in-app purchase) |
-| In-App Purchase | **GeoMaker Pro Unlock** — non-consumable, `com.bayouwebstudio.geomaker.pro`, **$5.99** |
+| Price | **Free** — no in-app purchases |
 
 (If you'd rather a branded privacy URL, host `PRIVACY.md` at e.g.
 `https://vesica.studio/geomaker-privacy.html` and use that instead — the in-app
 About panel already links the GitHub copy.)
 
-## In-App Purchase setup (App Store Connect)
+## In-App Purchases — none
 
-The app is free with 11 free patterns; everything else is behind a **one-time
-$5.99 unlock** (no subscription). Purchases run on StoreKit 2 directly via the
-in-app `GeoPayPlugin.swift` — no third-party SDK, no server.
+GeoMaker is completely free; the former $5.99 unlock was removed before first
+release. In App Store Connect make sure of two things:
 
-1. App Store Connect → your app → **Monetization → In-App Purchases** → **+**.
-2. Type: **Non-Consumable**.
-3. Reference Name: `GeoMaker Pro Unlock` · Product ID: `com.bayouwebstudio.geomaker.pro`
-   (must match exactly — it's hardcoded in `GeoPayPlugin.swift`).
-4. Price: **$5.99** (Apple maps the tier to other currencies automatically).
-5. Localization (en-US): Display Name `GeoMaker Pro`, Description
-   `Unlock all patterns, forever.`
-6. Add the **review screenshot** (a capture of the in-app unlock sheet) and
-   set the IAP's status to *Ready to Submit*.
-7. On the app version page, under **In-App Purchases**, attach it — the first
-   IAP must be submitted together with an app version.
+1. **Do not attach** any IAP to the 1.0 version (version page → In-App
+   Purchases section should be empty).
+2. If the old `com.bayouwebstudio.geomaker.pro` product exists under
+   **Monetization → In-App Purchases**, delete it (or just leave it
+   unattached — it never ships unless attached to a version).
 
-**Local testing without App Store Connect:** in Xcode, Product → Scheme →
-Edit Scheme… → Run → Options → **StoreKit Configuration** → select
-`Products.storekit` (already in `ios/App/`). Purchases then run against a
-local simulated store — buy, cancel and refund from Xcode's Transactions
-inspector. For end-to-end sandbox testing, sign into a **Sandbox Apple ID**
-(Users & Access → Sandbox Testers) on the device.
+The `GeoPayPlugin.swift` file still exists in the Xcode project but nothing
+calls it, and `Products.storekit` is only a local test fixture — neither
+affects review. Instead of a paywall, the app shows a one-time card (after a
+few minutes of use) inviting the user to the Vesica Studio app, plus a
+permanent link under About. Cross-promoting your own app this way is fine
+under the guidelines.
+
 
 ## App Privacy label — fill-in (Data Not Collected)
 
@@ -71,12 +64,11 @@ In App Store Connect → **App Privacy**:
 > several generators directly by touch (drag to comb the marbling ink, fracture
 > the kintsugi ceramic, bend the fractal, spin the quasicrystal). Finished pieces
 > are exported through the native iOS share sheet to Photos or Files. No demo
-> account is required. Eleven patterns are free to use in full (six touch-interactive); the remaining
-> patterns are unlocked by a single non-consumable purchase ("GeoMaker Pro
-> Unlock", $5.99) processed entirely through StoreKit — the unlock sheet
-> (reached by tapping any locked pattern) contains the required **Restore
-> Purchase** button, which is also available under About. The app collects
-> and transmits no data; purchases are handled by the App Store.
+> account is required, and the app is completely free — there are no
+> in-app purchases. Once per install, a small dismissible card invites the
+> user to our other app, Vesica Studio (a link also lives under About);
+> it opens the App Store and can be dismissed permanently with one tap.
+> The app collects and transmits no data.
 
 (The notes deliberately emphasise the native, on-device, interactive nature to
 address Guideline 4.2 minimum functionality, and the no-data/no-network nature
@@ -102,7 +94,7 @@ stamp wave crests, spin kaleidoscopes. No account, no ads, works offline."
 (156). Promotional text is the one listing field you can swap any time — reuse
 it later for "New patterns added" announcements.)
 
-**Description (paste as-is, 2,567 of 4,000 chars):**
+**Description (paste as-is, 2,523 of 4,000 chars):**
 
 > GeoMaker is a pattern studio that never runs dry. Pick one of 70 generative engines, move its levers, and watch original art redraw instantly — every piece grown from a seed, so anything you love can be brought back, tuned again, and saved to Photos in full resolution.
 >
@@ -127,7 +119,7 @@ it later for "New patterns added" announcements.)
 > • A favorites shelf that stores the full recipe of anything you make
 > • Full-resolution PNG export through the share sheet
 >
-> Eleven patterns are free forever, fully featured — six of them touch-interactive. A single one-time purchase unlocks everything else — no subscription, ever.
+> Completely free — all 70 engines, every palette, every export. No account, no ads, no subscription, no purchases.
 >
 > Private by design: no account, no ads, no tracking, no data collected. Works completely offline.
 >
@@ -187,6 +179,7 @@ device size. Previews auto-play muted on the store page.
 - [ ] Run once on an **iPad simulator** — confirm the panel/canvas lay out and
       the share sheet works.
 - [ ] Version 1.0 / Build 1 set on the App target.
+- [ ] **No IAP attached** to the version (the app is free — see above).
 - [ ] `ITSAppUsesNonExemptEncryption` is already `false` (no compliance prompt).
 
 ## Known-good answers to common review flags
