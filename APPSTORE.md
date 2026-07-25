@@ -26,23 +26,37 @@ Shared with the Vesica Studio listing (same developer account).
 `https://vesica.studio/geomaker-privacy.html` and use that instead — the in-app
 About panel already links the GitHub copy.)
 
-## In-App Purchases — none
+## Going free in 1.1 (the app is already live)
 
-GeoMaker is completely free; the former $5.99 unlock was removed before first
-release. In App Store Connect make sure of two things:
+GeoMaker 1.0 shipped free-with-a-$5.99-unlock and is on the store. Version 1.1
+removes the unlock entirely — everything is free. Steps in App Store Connect,
+in order:
 
-1. **Do not attach** any IAP to the 1.0 version (version page → In-App
-   Purchases section should be empty).
-2. If the old `com.bayouwebstudio.geomaker.pro` product exists under
-   **Monetization → In-App Purchases**, delete it (or just leave it
-   unattached — it never ships unless attached to a version).
+1. **Retire the in-app purchase.** Monetization → In-App Purchases →
+   `com.bayouwebstudio.geomaker.pro` → **Remove from Sale**. Do this *when 1.1
+   goes live*, not before, or 1.0 users hitting a lock will find nothing to buy.
+   (An approved IAP can be removed from sale but not deleted; that's fine —
+   removed products stop being offered and past buyers keep their receipt.)
+2. **Create the 1.1 version.** App Store → **+** next to "iOS App" → `1.1`.
+3. Paste the **What's New** text below, attach build **1.1 (2)** once it
+   finishes processing, and leave the **In-App Purchases** section on the
+   version page **empty**.
+4. Re-paste the description, promotional text and review notes from this file
+   (all rewritten for the free model).
+5. Pricing stays **Free** — that never changes; only the IAP goes away.
 
-The `GeoPayPlugin.swift` file still exists in the Xcode project but nothing
-calls it, and `Products.storekit` is only a local test fixture — neither
-affects review. Instead of a paywall, the app shows a one-time card (after a
-few minutes of use) inviting the user to the Vesica Studio app, plus a
-permanent link under About. Cross-promoting your own app this way is fine
-under the guidelines.
+**Existing buyers:** anyone who paid the $5.99 simply keeps everything, because
+1.1 gives everything to everyone. No entitlement migration is needed — the app
+no longer checks for one. Apple does not auto-refund when an app goes free;
+if you want to make a gesture, the graceful move is a line in What's New
+thanking early buyers (included below) rather than issuing refunds, which have
+to be requested by each customer through Apple.
+
+**Nothing to remove from the binary.** `GeoPayPlugin.swift` and
+`Products.storekit` stay in the Xcode project but are never called — dead code
+doesn't affect review. Instead of a paywall, the app shows a one-time
+dismissible card inviting the user to Vesica Studio (plus a permanent About
+link). Cross-promoting your own apps is allowed under the guidelines.
 
 
 ## App Privacy label — fill-in (Data Not Collected)
@@ -131,7 +145,19 @@ it later for "New patterns added" announcements.)
 (97 chars. Words already indexed from the name/subtitle — pattern, studio,
 mandalas, waves, sacred, art — are deliberately not repeated.)
 
-**What's New (first release):** First release.
+**What's New (1.1 — the free update):**
+
+> GeoMaker is now completely free. Every pattern engine, every palette, every
+> export — unlocked for everyone, with no purchases of any kind.
+>
+> Also new in this update:
+> • Eight new pattern engines (70 total) — shokkō brocade, same-komon shark
+>   skin, fundō weight-chains, wachigai woven rings, amime nets, kōji-tsunagi
+>   frets, Cairo pentagons, and the Flower of Life
+> • Raimon thunder scrolls now line up cleanly across the screen
+> • Smoother live tuning — patterns morph as you move the sliders
+>
+> Thank you to everyone who bought the unlock early. You made this possible.
 
 ## Screenshots
 
@@ -178,8 +204,10 @@ device size. Previews auto-play muted on the store page.
 - [ ] Screenshots are real app captures at 6.7" iPhone and 13" iPad sizes.
 - [ ] Run once on an **iPad simulator** — confirm the panel/canvas lay out and
       the share sheet works.
-- [ ] Version 1.0 / Build 1 set on the App target.
+- [ ] Version **1.1** / Build **2** set on the App target (1.0 is already
+      approved, so its train is closed — uploads must carry a higher version).
 - [ ] **No IAP attached** to the version (the app is free — see above).
+- [ ] IAP set to **Removed from Sale** once 1.1 is live.
 - [ ] `ITSAppUsesNonExemptEncryption` is already `false` (no compliance prompt).
 
 ## Known-good answers to common review flags

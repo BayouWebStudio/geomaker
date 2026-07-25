@@ -19,7 +19,7 @@ Then open <http://localhost:8123>. (ES modules need http; opening `index.html` d
 
 GeoMaker is also wrapped as a native iOS app with [Capacitor](https://capacitorjs.com/) (a `WKWebView` shell + native share/save). The web app is iOS-aware (safe-area insets, no pinch-zoom, PNG export via the native share sheet). Build steps run on a Mac — see **[IOS.md](IOS.md)**. The same build doubles as an installable PWA (manifest + icons included).
 
-The iOS build gates most patterns behind a **one-time StoreKit unlock** ($5.99, no subscription) with a small always-free tier (`FREE_ALGO_IDS` in `js/algos/index.js` — one line to change). The open web build has no gate.
+Every pattern is free on every platform — there are no purchases or gating. Once per install (after ~3 minutes of use or 15 interactions) the app shows a dismissible card pointing at our sibling app, Vesica Studio; the timing constants live at the top of the nudge section in `js/main.js`.
 
 ## The algorithms
 
