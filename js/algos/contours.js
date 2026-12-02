@@ -8,7 +8,10 @@ const CELL = 3; // field resolution in css px
 export default {
   id: 'contours',
   name: 'Contours',
-  description: 'A topographic map of a noise landscape: elevation bands and iso-lines.',
+  interactive: true,
+  symmetry: true,
+  hint: 'Tap or drag to raise topographic peaks and ridges',
+  description: 'A topographic map of a noise landscape: elevation bands and iso-lines — drag to sculpt terrain.',
   params: [
     { key: 'levels', label: 'Contour levels', type: 'range', min: 3, max: 24, step: 1, value: 10 },
     { key: 'noiseScale', label: 'Noise scale', type: 'range', min: 0.0008, max: 0.012, step: 0.0002, value: 0.003 },
@@ -50,14 +53,33 @@ export default {
     const bandRgb = [];
     for (let b = 0; b < levels; b++) bandRgb.push(hexToRgb(samplePalette(stops, levels === 1 ? 0 : b / (levels - 1))));
 
+    const bumps = []; // { x, y, r2, h }
+    let dirty = true;
+
+    function addBump(x, y, h) {
+      if (bumps.length >= 64) bumps.shift();
+      const r = Math.max(48, Math.min(width, height) * 0.14);
+      bumps.push({ x, y, r2: r * r, h });
+      dirty = true;
+    }
+
     function computeField() {
       // normalize to [0, 1] so every elevation band is actually used
       // (raw fbm rarely reaches its extremes)
       let min = Infinity;
       let max = -Infinity;
       for (let y = 0; y < gh; y++) {
+        const py = y * CELL;
         for (let x = 0; x < gw; x++) {
-          const v = noise.fbm(x * CELL * P.noiseScale, y * CELL * P.noiseScale, z, P.octaves);
+          const px = x * CELL;
+          let v = noise.fbm(px * P.noiseScale, py * P.noiseScale, z, P.octaves);
+          for (let k = 0; k < bumps.length; k++) {
+            const bm = bumps[k];
+            const dx = px - bm.x;
+            const dy = py - bm.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < bm.r2 * 5) v += bm.h * Math.exp(-d2 / bm.r2);
+          }
           field[y * gw + x] = v;
           if (v < min) min = v;
           if (v > max) max = v;
@@ -151,14 +173,22 @@ export default {
 
     return {
       frame() {
-        if (!P.animate && drawn) return false;
+        if (!P.animate && !dirty) return true;
+        dirty = false;
         drawAll();
         drawn = true;
         if (P.animate) {
           z += P.drift * 0.01;
-          return true;
+          dirty = true;
         }
-        return false;
+        return true;
+      },
+      onDown(x, y) {
+        addBump(x, y, 0.42);
+      },
+      onMove(x, y, dx, dy) {
+        if (Math.hypot(dx, dy) < 6) return;
+        addBump(x, y, 0.24);
       },
     };
   },

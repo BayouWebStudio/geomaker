@@ -8,7 +8,9 @@ export default {
   id: 'flower',
   name: 'Flower of Life',
   category: 'Geometric',
-  description: 'Overlapping circles on a hex lattice — vesica petals and sacred-geometry rosettes.',
+  interactive: true,
+  hint: 'Drag ↔ to rotate · ↕ to bloom the vesica lattice',
+  description: 'Overlapping circles on a hex lattice — vesica petals and sacred-geometry rosettes. Drag to spin and bloom.',
   params: [
     { key: 'rings', label: 'Rings of circles', type: 'range', min: 2, max: 8, step: 1, value: 4 },
     { key: 'radius', label: 'Circle radius', type: 'range', min: 40, max: 160, step: 2, value: 72 },
@@ -63,20 +65,24 @@ export default {
       return samplePalette(palette.colors, c.d / maxColorD);
     };
 
-    let drawn = false;
+    let rotDeg = P.rotation;
+    let zoom = 1;
+    let dirty = true;
     return {
       frame() {
-        if (drawn) return false;
-        drawn = true;
+        if (!dirty) return true;
+        dirty = false;
+        const rScaled = R * zoom;
+        const boundScaled = boundR * zoom;
         ctx.fillStyle = palette.bg;
         ctx.fillRect(0, 0, width, height);
         ctx.save();
         ctx.translate(cx, cy);
-        ctx.rotate((P.rotation * Math.PI) / 180);
+        ctx.rotate((rotDeg * Math.PI) / 180);
 
         if (P.boundary) {
           ctx.beginPath();
-          ctx.arc(0, 0, boundR, 0, TAU);
+          ctx.arc(0, 0, boundScaled, 0, TAU);
           ctx.clip();
         }
 
@@ -85,7 +91,7 @@ export default {
           ctx.globalCompositeOperation = bgIsDark ? 'lighter' : 'multiply';
           for (const c of centers) {
             ctx.beginPath();
-            ctx.arc(c.x, c.y, R, 0, TAU);
+            ctx.arc(c.x * zoom, c.y * zoom, rScaled, 0, TAU);
             ctx.fillStyle = withAlpha(colorFor(c), P.fillAlpha);
             ctx.fill();
           }
@@ -95,7 +101,7 @@ export default {
         ctx.lineWidth = P.lineWidth;
         for (const c of centers) {
           ctx.beginPath();
-          ctx.arc(c.x, c.y, R, 0, TAU);
+          ctx.arc(c.x * zoom, c.y * zoom, rScaled, 0, TAU);
           ctx.strokeStyle = withAlpha(colorFor(c), P.opacity);
           ctx.stroke();
         }
@@ -106,13 +112,18 @@ export default {
           ctx.strokeStyle = withAlpha(samplePalette(palette.colors, 1), P.opacity);
           ctx.lineWidth = P.lineWidth * 1.6;
           ctx.beginPath();
-          ctx.arc(cx, cy, boundR, 0, TAU);
+          ctx.arc(cx, cy, boundScaled, 0, TAU);
           ctx.stroke();
           ctx.beginPath();
-          ctx.arc(cx, cy, boundR + P.lineWidth * 3, 0, TAU);
+          ctx.arc(cx, cy, boundScaled + P.lineWidth * 3, 0, TAU);
           ctx.stroke();
         }
-        return false;
+        return true;
+      },
+      onMove(x, y, dx, dy) {
+        rotDeg = (rotDeg + dx * 0.45 + 360) % 360;
+        zoom = Math.max(0.55, Math.min(1.65, zoom - dy * 0.0025));
+        dirty = true;
       },
     };
   },

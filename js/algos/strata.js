@@ -6,7 +6,10 @@ import { lerp, samplePalette, mixHex } from '../core/util.js';
 export default {
   id: 'ridge',
   name: 'Ridgelines',
-  description: 'Stacked ridge lines displaced by noise, like mountain strata.',
+  interactive: true,
+  symmetry: true,
+  hint: 'Tap or drag to lift new peaks out of the strata',
+  description: 'Stacked ridge lines displaced by noise, like mountain strata — drag to sculpt custom peaks.',
   params: [
     { key: 'lines', label: 'Lines', type: 'range', min: 8, max: 220, step: 2, value: 64 },
     { key: 'amp', label: 'Peak height', type: 'range', min: 10, max: 320, step: 5, value: 160 },
@@ -36,7 +39,15 @@ export default {
     const bottom = height * 0.92;
     const stepX = 2.5;
     let z = 0;
-    let drawn = false;
+    let dirty = true;
+    const peaks = []; // { x, y, r2, h }
+
+    function addPeak(x, y, h) {
+      if (peaks.length >= 48) peaks.shift();
+      const r = Math.max(46, Math.min(width, height) * 0.14);
+      peaks.push({ x, y, r2: r * r, h });
+      dirty = true;
+    }
 
     function drawAll() {
       ctx.fillStyle = palette.bg;
@@ -54,10 +65,18 @@ export default {
         const pts = [];
         for (let x = mx; x <= xR; x += stepX) {
           const n = noise.fbm(x * P.noiseScale, i * P.depthGap + 7.3, z, P.octaves);
+          let lift = 0;
+          for (let k = 0; k < peaks.length; k++) {
+            const pk = peaks[k];
+            const dx = x - pk.x;
+            const dy = base - pk.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < pk.r2 * 4.5) lift += pk.h * Math.exp(-d2 / pk.r2);
+          }
           const ridge = Math.pow(Math.max(0, n), P.sharp) * P.amp;
           const wig = n * P.amp * 0.06;
           const env = P.taper ? Math.pow(Math.sin((Math.PI * (x - mx)) / (xR - mx)), 0.7) : 1;
-          pts.push(x, base - (ridge + wig) * env);
+          pts.push(x, base - (ridge + wig + lift) * env);
         }
         pts.push(xR, base);
 
@@ -80,14 +99,21 @@ export default {
 
     return {
       frame() {
-        if (!P.animate && drawn) return false;
+        if (!P.animate && !dirty) return true;
+        dirty = false;
         drawAll();
-        drawn = true;
         if (P.animate) {
           z += P.drift * 0.01;
-          return true;
+          dirty = true;
         }
-        return false;
+        return true;
+      },
+      onDown(x, y) {
+        addPeak(x, y, P.amp * 0.65);
+      },
+      onMove(x, y, dx, dy) {
+        if (Math.hypot(dx, dy) < 8) return;
+        addPeak(x, y, P.amp * 0.35);
       },
     };
   },

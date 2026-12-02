@@ -8,7 +8,9 @@ export default {
   id: 'spiro',
   name: 'Spirograph',
   category: 'Geometric',
-  description: 'Gear-drawn hypotrochoid curves layered into guilloché engraving rosettes.',
+  interactive: true,
+  hint: 'Drag ↔ to morph wheel ratio · ↕ to shift pen arm',
+  description: 'Gear-drawn hypotrochoid curves layered into guilloché engraving rosettes — drag to morph the gears.',
   params: [
     { key: 'ratio', label: 'Wheel ratio', type: 'range', min: 0.12, max: 0.88, step: 0.01, value: 0.36 },
     { key: 'pen', label: 'Pen offset', type: 'range', min: 0.1, max: 1.6, step: 0.05, value: 0.8 },
@@ -32,12 +34,24 @@ export default {
     const cy = height / 2;
     const baseR = Math.min(width, height) * 0.44;
 
+    // pre-roll per-layer deterministic jitter so dragging morphs cleanly without re-seeding
+    const layerDefs = [];
+    for (let l = 0; l < P.layers; l++) {
+      layerDefs.push({
+        qMul: 1 + (rng.random() - 0.5) * P.variation * 0.5,
+        penMul: 1 + (rng.random() - 0.5) * P.variation * 0.5,
+        rot: rng.random() * TAU,
+      });
+    }
+    let ratio = P.ratio;
+    let penBase = P.pen;
+
     function drawLayer(l) {
-      const jitter = (v) => v * (1 + (rng.random() - 0.5) * P.variation * 0.5);
-      const q = Math.min(0.92, Math.max(0.08, jitter(P.ratio)));
-      const pen = jitter(P.pen);
+      const def = layerDefs[l];
+      const q = Math.min(0.92, Math.max(0.08, ratio * def.qMul));
+      const pen = Math.max(0.08, penBase * def.penMul);
       const R = baseR * (1 - (l / Math.max(1, P.layers)) * 0.55);
-      const rot = rng.random() * TAU;
+      const rot = def.rot;
       // normalize so the figure's outermost point touches R
       const norm = (1 - q) + pen * q;
       const steps = Math.round(P.revs * 140);
@@ -72,16 +86,21 @@ export default {
       ctx.stroke();
     }
 
-    let drawn = false;
+    let dirty = true;
     return {
       frame() {
-        if (drawn) return false;
-        drawn = true;
+        if (!dirty) return true;
+        dirty = false;
         ctx.fillStyle = palette.bg;
         ctx.fillRect(0, 0, width, height);
         ctx.lineJoin = 'round';
         for (let l = 0; l < P.layers; l++) drawLayer(l);
-        return false;
+        return true;
+      },
+      onMove(x, y, dx, dy) {
+        ratio = Math.min(0.88, Math.max(0.12, ratio + dx * 0.0008));
+        penBase = Math.min(1.6, Math.max(0.12, penBase - dy * 0.003));
+        dirty = true;
       },
     };
   },

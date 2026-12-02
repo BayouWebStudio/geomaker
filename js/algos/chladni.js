@@ -55,14 +55,27 @@ export default {
       const ink = samplePalette(palette.colors, 0.8);
       ctx.fillStyle = withAlpha(ink, 0.85);
       const r = P.grain;
-      for (let i = 0; i < CANDIDATES; i++) {
-        const u = pool[i * 2] * 2 - 1;
-        const v = pool[i * 2 + 1] * 2 - 1;
-        if (Math.abs(wave(u, v)) > P.threshold) continue;
-        const x = x0 + ((u + 1) / 2) * side;
-        const y = y0 + ((v + 1) / 2) * side;
+      const d = r * 2;
+      if (r <= 1.25) {
+        for (let i = 0; i < CANDIDATES; i++) {
+          const u = pool[i * 2] * 2 - 1;
+          const v = pool[i * 2 + 1] * 2 - 1;
+          if (Math.abs(wave(u, v)) > P.threshold) continue;
+          const x = x0 + ((u + 1) / 2) * side;
+          const y = y0 + ((v + 1) / 2) * side;
+          ctx.fillRect(x - r, y - r, d, d);
+        }
+      } else {
         ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
+        for (let i = 0; i < CANDIDATES; i++) {
+          const u = pool[i * 2] * 2 - 1;
+          const v = pool[i * 2 + 1] * 2 - 1;
+          if (Math.abs(wave(u, v)) > P.threshold) continue;
+          const x = x0 + ((u + 1) / 2) * side;
+          const y = y0 + ((v + 1) / 2) * side;
+          ctx.moveTo(x + r, y);
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+        }
         ctx.fill();
       }
     }

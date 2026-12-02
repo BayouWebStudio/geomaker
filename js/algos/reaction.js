@@ -18,7 +18,10 @@ const DB = 0.5;
 export default {
   id: 'turing',
   name: 'Turing Patterns',
-  description: 'Gray-Scott chemistry: spots, worms and mazes emerge from feed & kill.',
+  interactive: true,
+  symmetry: true,
+  hint: 'Tap or drag to paint living reaction-diffusion chemistry',
+  description: 'Gray-Scott chemistry: spots, worms and mazes emerge from feed & kill — drag to paint new coral.',
   params: [
     {
       key: 'preset', label: 'Pattern preset', type: 'select', value: 'coral',
@@ -176,6 +179,12 @@ export default {
     const data = img.data;
     for (let i = 3; i < data.length; i += 4) data[i] = 255;
 
+    const paintAt = (x, y, rad = 3) => {
+      const gx = Math.floor((x / width) * gw);
+      const gy = Math.floor((y / height) * gh);
+      blot(((gx % gw) + gw) % gw, ((gy % gh) + gh) % gh, rad);
+    };
+
     return {
       frame() {
         for (let it = 0; it < P.iters; it++) simStep();
@@ -191,6 +200,12 @@ export default {
         ctx.imageSmoothingEnabled = true;
         ctx.drawImage(off, 0, 0, width, height);
         return true; // runs until paused
+      },
+      onDown(x, y) {
+        paintAt(x, y, 4);
+      },
+      onMove(x, y) {
+        paintAt(x, y, 3);
       },
     };
   },

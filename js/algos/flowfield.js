@@ -8,7 +8,10 @@ const BUCKETS = 32; // strokes are batched into quantized color buckets per fram
 export default {
   id: 'flow',
   name: 'Silk Flow',
-  description: 'Thousands of particles ride a hidden noise field, weaving silky ribbons.',
+  interactive: true,
+  symmetry: true,
+  hint: 'Drag to bend the silk currents · tap to swirl a vortex',
+  description: 'Thousands of particles ride a hidden noise field, weaving silky ribbons — drag to bend the flow.',
   params: [
     { key: 'particles', label: 'Particles', type: 'range', min: 700, max: 6000, step: 100, value: 2400 },
     { key: 'noiseScale', label: 'Noise scale', type: 'range', min: 0.0006, max: 0.012, step: 0.0002, value: 0.0024 },
@@ -59,20 +62,54 @@ export default {
     for (let i = 0; i < n; i++) spawn(i);
 
     const buckets = Array.from({ length: BUCKETS + 1 }, () => []);
+    // touch vortices / directional wind impulses — deterministic in touch order
+    const forces = []; // { x, y, vx, vy, spin, r2 }
     ctx.lineCap = 'round';
     let frames = 0;
+    let budget = P.ink;
+
+    function addForce(x, y, vx, vy, spin) {
+      if (forces.length >= 48) forces.shift();
+      const rad = Math.max(70, Math.min(width, height) * 0.22);
+      forces.push({ x, y, vx, vy, spin, r2: rad * rad });
+      // extend ink slightly when sculpting a settled piece so the new swirl weaves in
+      if (frames > budget - 90) budget = Math.min(P.ink + 420, frames + 110);
+    }
 
     return {
       frame() {
-        if (frames++ >= P.ink) return false;
+        if (frames >= budget) return false;
+        frames++;
         for (const b of buckets) b.length = 0;
 
         for (let i = 0; i < n; i++) {
           const x = xs[i];
           const y = ys[i];
-          const a = noise.fbm(x * P.noiseScale, y * P.noiseScale, 0, P.octaves) * halfAngle;
-          let nx = x + Math.cos(a) * P.speed;
-          let ny = y + Math.sin(a) * P.speed;
+          let a = noise.fbm(x * P.noiseScale, y * P.noiseScale, 0, P.octaves) * halfAngle;
+          let ux = Math.cos(a);
+          let uy = Math.sin(a);
+          for (let f = 0; f < forces.length; f++) {
+            const fo = forces[f];
+            const dx = x - fo.x;
+            const dy = y - fo.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 > fo.r2 * 4) continue;
+            const w = Math.exp(-d2 / fo.r2);
+            if (fo.spin) {
+              const inv = 1 / (Math.sqrt(d2) + 8);
+              ux += (-dy * inv * fo.spin) * w * 2.2;
+              uy += (dx * inv * fo.spin) * w * 2.2;
+            } else {
+              ux += fo.vx * w * 2.4;
+              uy += fo.vy * w * 2.4;
+            }
+          }
+          const mag = Math.hypot(ux, uy) || 1;
+          ux /= mag;
+          uy /= mag;
+          a = Math.atan2(uy, ux);
+          let nx = x + ux * P.speed;
+          let ny = y + uy * P.speed;
           let jump = false;
 
           if (nx < 0 || nx >= width || ny < 0 || ny >= height) {
@@ -94,7 +131,7 @@ export default {
 
           if (!jump) {
             let t;
-            if (P.colorMode === 'angle') t = (a / halfAngle + 1) / 2;
+            if (P.colorMode === 'angle') t = (a / Math.PI + 1) / 2;
             else if (P.colorMode === 'radial') t = Math.hypot(x - cx, y - cy) / maxR;
             else if (P.colorMode === 'horizontal') t = x / width;
             else t = colorT[i];
@@ -117,6 +154,14 @@ export default {
           ctx.stroke();
         }
         return true;
+      },
+      onDown(x, y, k) {
+        addForce(x, y, 0, 0, (k % 2 === 0 ? 1 : -1) * 1.15);
+      },
+      onMove(x, y, dx, dy) {
+        const d = Math.hypot(dx, dy);
+        if (d < 2) return;
+        addForce(x, y, dx / d, dy / d, 0);
       },
     };
   },

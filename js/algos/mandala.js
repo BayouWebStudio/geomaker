@@ -16,7 +16,9 @@ export default {
   id: 'mandala',
   name: 'Mandala',
   category: 'Geometric',
-  description: 'Kaleidoscopic rings of repeating motifs with N-fold symmetry.',
+  interactive: true,
+  hint: 'Drag ↔ to spin the mandala · ↕ to breathe its petals',
+  description: 'Kaleidoscopic rings of repeating motifs with N-fold symmetry — drag to spin and bloom.',
   params: [
     { key: 'symmetry', label: 'Symmetry (fold)', type: 'range', min: 3, max: 24, step: 1, value: 12 },
     { key: 'rings', label: 'Rings', type: 'range', min: 2, max: 12, step: 1, value: 6 },
@@ -116,17 +118,20 @@ export default {
       }
     }
 
-    let drawn = false;
+    let rotDeg = P.rotation;
+    let bloom = 1;
+    let dirty = true;
     return {
       frame() {
-        if (drawn) return false;
-        drawn = true;
+        if (!dirty) return true;
+        dirty = false;
         ctx.fillStyle = palette.bg;
         ctx.fillRect(0, 0, width, height);
         ctx.save();
         ctx.translate(cx, cy);
-        ctx.rotate((P.rotation * Math.PI) / 180);
-        ctx.lineWidth = P.lineWidth;
+        ctx.rotate((rotDeg * Math.PI) / 180);
+        ctx.scale(bloom, bloom);
+        ctx.lineWidth = P.lineWidth / Math.sqrt(bloom);
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         ctx.globalAlpha = P.opacity;
@@ -143,10 +148,11 @@ export default {
             ctx.stroke();
             return;
           }
-          const arcH = ((Math.PI * def.rMid) / N) * def.wobble;
+          const arcH = ((Math.PI * def.rMid) / N) * def.wobble * (0.65 + 0.35 * bloom);
+          const ringSpin = ((i % 2 ? 1 : -1) * (rotDeg - P.rotation) * 0.25 * Math.PI) / 180;
           for (let s = 0; s < N; s++) {
             ctx.save();
-            ctx.rotate(s * sector);
+            ctx.rotate(s * sector + ringSpin);
             drawMotif(def, arcH);
             if (P.mirror) {
               ctx.scale(1, -1);
@@ -175,7 +181,12 @@ export default {
 
         ctx.restore();
         ctx.globalAlpha = 1;
-        return false;
+        return true;
+      },
+      onMove(x, y, dx, dy) {
+        rotDeg = rotDeg + dx * 0.5;
+        bloom = Math.max(0.6, Math.min(1.45, bloom - dy * 0.0025));
+        dirty = true;
       },
     };
   },

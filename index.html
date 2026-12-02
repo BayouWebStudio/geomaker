@@ -43,6 +43,7 @@
   <div id="boot-error" hidden></div>
   <canvas id="art"></canvas>
   <canvas id="fx" aria-hidden="true"></canvas>
+  <canvas id="touch-fx" aria-hidden="true"></canvas>
 
   <!-- top bar: brand + piece-level actions -->
   <header id="topbar">
@@ -126,6 +127,15 @@
         </button>
       </section>
 
+    </div>
+  </div>
+
+  <!-- floating touch bar: visible only on touch-interactive patterns -->
+  <div id="touch-bar" hidden>
+    <span class="touch-bar-hint"><span class="touch-dot" aria-hidden="true"></span><span id="touch-hint"></span></span>
+    <div class="touch-bar-actions">
+      <button id="btn-touch-sym" type="button" title="Cycle touch symmetry" aria-label="Cycle touch symmetry" hidden>Sym</button>
+      <button id="btn-touch-reset" type="button" title="Clear touches" aria-label="Clear touches" hidden>↺</button>
     </div>
   </div>
 

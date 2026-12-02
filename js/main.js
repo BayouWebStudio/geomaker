@@ -35,13 +35,16 @@ const LOOK_SCHEMA = [
 ];
 
 const PANES = ['patterns', 'style', 'tune', 'export'];
-const CATEGORIES = ['All', 'Japanese', 'Geometric', 'Organic', 'Fractal', 'Touch', 'Saved'];
+const CATEGORIES = ['All', 'Touch', 'Japanese', 'Geometric', 'Organic', 'Fractal', 'Saved'];
 const GROUP_ORDER = ['Japanese', 'Geometric', 'Organic', 'Fractal'];
+const SYM_CYCLE = ['off', '2', '4', '6', '8', '12'];
 
 const canvas = document.getElementById('art');
 const ctx = canvas.getContext('2d');
 const fxCanvas = document.getElementById('fx');
 const fxCtx = fxCanvas.getContext('2d');
+const touchCanvas = document.getElementById('touch-fx');
+const touchCtx = touchCanvas.getContext('2d');
 
 // Algorithms draw into this offscreen buffer; the visible canvas only ever
 // receives finished blits. That way slider scrubs never flash the bare
@@ -117,6 +120,10 @@ const els = {
   nudgeClose: document.getElementById('nudge-close'),
   nudgeGet: document.getElementById('nudge-get'),
   nudgeLater: document.getElementById('nudge-later'),
+  touchBar: document.getElementById('touch-bar'),
+  touchHint: document.getElementById('touch-hint'),
+  touchSym: document.getElementById('btn-touch-sym'),
+  touchReset: document.getElementById('btn-touch-reset'),
 };
 
 const FAVS_KEY = 'geomaker-favs-v1';
@@ -244,7 +251,7 @@ function fitCanvas() {
   const h = window.innerHeight;
   const pw = Math.round(w * dpr);
   const ph = Math.round(h * dpr);
-  for (const c of [canvas, fxCanvas, buffer]) {
+  for (const c of [canvas, fxCanvas, touchCanvas, buffer]) {
     // setting width clears a canvas — only do it when the size truly changed,
     // so same-size regenerations keep the old art on screen until the blit
     if (c.width !== pw || c.height !== ph) {
@@ -257,6 +264,7 @@ function fitCanvas() {
     }
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0); // visible canvas: pixel-exact blits only
+  touchCtx.setTransform(dpr, 0, 0, dpr, 0, 0); // crisp CSS-px touch ripples
   bctx.setTransform(dpr, 0, 0, dpr, 0, 0); // algorithms draw in CSS px
   return { w, h, dpr };
 }
@@ -360,10 +368,158 @@ function regenerate(replay) {
   blit();
   lastRegen = performance.now();
   canvas.style.cursor = algo.interactive ? 'crosshair' : 'default';
+  updateTouchBar();
   setPlayButton();
   updateFx();
   updateHash();
   persist();
+}
+
+// ---- floating touch HUD + live touch-ripple & symmetry-guide overlay ----
+
+function updateTouchBar() {
+  if (!els.touchBar) return;
+  const algo = algoById(state.algoId);
+  if (!algo.interactive) {
+    els.touchBar.hidden = true;
+    return;
+  }
+  els.touchBar.hidden = false;
+  els.touchHint.textContent = algo.hint || 'Touch & drag to shape';
+  const showSym = !!algo.symmetry;
+  els.touchSym.hidden = !showSym;
+  if (showSym) {
+    const sym = state.look.sym;
+    const on = sym !== 'off';
+    els.touchSym.textContent = on ? `${sym}×` : 'Sym';
+    els.touchSym.classList.toggle('active', on);
+  }
+  els.touchReset.hidden = !(session && session.log.length > 0);
+}
+
+const touchRipples = []; // { x, y, t0, r0, r1 }
+let touchTrail = []; // recent [x, y, t] points for active pointer
+let guideAlpha = 0;
+let touchFxRunning = false;
+
+function spawnRipple(x, y, r0 = 8, r1 = 44) {
+  if (touchRipples.length > 48) touchRipples.shift();
+  touchRipples.push({ x, y, t0: performance.now(), r0, r1 });
+  kickTouchFx();
+}
+
+function kickTouchFx() {
+  if (touchFxRunning) return;
+  touchFxRunning = true;
+  requestAnimationFrame(drawTouchFx);
+}
+
+function drawTouchFx(now) {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  touchCtx.clearRect(0, 0, w, h);
+
+  const algo = algoById(state.algoId);
+  const symN = algo.symmetry ? parseInt(state.look.sym, 10) || 1 : 1;
+  const targetGuide = pointer && symN > 1 ? 1 : 0;
+  guideAlpha += (targetGuide - guideAlpha) * 0.22;
+  if (Math.abs(targetGuide - guideAlpha) < 0.01) guideAlpha = targetGuide;
+
+  // delicate kaleidoscope symmetry spokes while actively dragging in symmetry mode
+  if (guideAlpha > 0.01 && symN > 1) {
+    const cx = w / 2;
+    const cy = h / 2;
+    const maxR = Math.hypot(cx, cy);
+    touchCtx.save();
+    touchCtx.strokeStyle = `rgba(69, 212, 168, ${(0.16 * guideAlpha).toFixed(3)})`;
+    touchCtx.lineWidth = 1;
+    touchCtx.setLineDash([4, 6]);
+    touchCtx.beginPath();
+    for (let k = 0; k < symN; k++) {
+      const a = (k * 2 * Math.PI) / symN;
+      touchCtx.moveTo(cx, cy);
+      touchCtx.lineTo(cx + Math.cos(a) * maxR, cy + Math.sin(a) * maxR);
+    }
+    touchCtx.stroke();
+    touchCtx.setLineDash([]);
+    touchCtx.beginPath();
+    touchCtx.arc(cx, cy, 4, 0, Math.PI * 2);
+    touchCtx.fillStyle = `rgba(69, 212, 168, ${(0.45 * guideAlpha).toFixed(3)})`;
+    touchCtx.fill();
+    touchCtx.restore();
+  }
+
+  // expanding ink-touch ripples
+  for (let i = touchRipples.length - 1; i >= 0; i--) {
+    const rp = touchRipples[i];
+    const p = (now - rp.t0) / 340;
+    if (p >= 1) {
+      touchRipples.splice(i, 1);
+      continue;
+    }
+    const ease = 1 - Math.pow(1 - p, 3);
+    const r = rp.r0 + (rp.r1 - rp.r0) * ease;
+    const alpha = (1 - p) * 0.55;
+    touchCtx.beginPath();
+    touchCtx.arc(rp.x, rp.y, r, 0, Math.PI * 2);
+    touchCtx.strokeStyle = `rgba(69, 212, 168, ${alpha.toFixed(3)})`;
+    touchCtx.lineWidth = 1.5;
+    touchCtx.stroke();
+  }
+
+  // soft active touch reticle + short directional ribbon (and mirrors)
+  touchTrail = touchTrail.filter((pt) => now - pt[2] < 180);
+  if (touchTrail.length > 1) {
+    const drawRibbon = (pts) => {
+      for (let i = 1; i < pts.length; i++) {
+        const age = 1 - (now - pts[i][2]) / 180;
+        touchCtx.beginPath();
+        touchCtx.moveTo(pts[i - 1][0], pts[i - 1][1]);
+        touchCtx.lineTo(pts[i][0], pts[i][1]);
+        touchCtx.strokeStyle = `rgba(69, 212, 168, ${(age * 0.32).toFixed(3)})`;
+        touchCtx.lineWidth = 1.5 + age * 1.5;
+        touchCtx.lineCap = 'round';
+        touchCtx.stroke();
+      }
+    };
+    if (symN <= 1) {
+      drawRibbon(touchTrail);
+    } else {
+      const cx = w / 2;
+      const cy = h / 2;
+      for (let k = 0; k < symN; k++) {
+        const a = (k * 2 * Math.PI) / symN;
+        const cos = Math.cos(a);
+        const sin = Math.sin(a);
+        const mpts = touchTrail.map(([px, py, t]) => [
+          cx + (px - cx) * cos - (py - cy) * sin,
+          cy + (px - cx) * sin + (py - cy) * cos,
+          t,
+        ]);
+        drawRibbon(mpts);
+      }
+    }
+  }
+
+  if (pointer) {
+    forEachMirror(pointer.lastX, pointer.lastY, 0, 0, (xk, yk, _dx, _dy, k) => {
+      touchCtx.beginPath();
+      touchCtx.arc(xk, yk, k === 0 ? 15 : 10, 0, Math.PI * 2);
+      touchCtx.strokeStyle = k === 0 ? 'rgba(69, 212, 168, 0.72)' : 'rgba(69, 212, 168, 0.36)';
+      touchCtx.lineWidth = k === 0 ? 1.5 : 1.1;
+      touchCtx.stroke();
+      touchCtx.beginPath();
+      touchCtx.arc(xk, yk, 2.4, 0, Math.PI * 2);
+      touchCtx.fillStyle = k === 0 ? 'rgba(232, 255, 246, 0.9)' : 'rgba(69, 212, 168, 0.55)';
+      touchCtx.fill();
+    });
+  }
+
+  if (pointer || touchRipples.length > 0 || touchTrail.length > 0 || guideAlpha > 0.01) {
+    requestAnimationFrame(drawTouchFx);
+  } else {
+    touchFxRunning = false;
+  }
 }
 
 // ---- canvas pointer interaction (algorithms opt in via onDown/onMove/onUp) ----
@@ -404,11 +560,18 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!instance || !(instance.onDown || instance.onMove || instance.onUp)) return;
   const [x, y] = canvasXY(e);
   if (pointer) return; // one finger drives the piece; a second touch is ignored
-  pointer = { lastX: x, lastY: y, dist: 0, id: e.pointerId };
+  pointer = { lastX: x, lastY: y, dist: 0, hapticMark: 0, id: e.pointerId };
+  document.body.classList.add('touching');
   canvas.setPointerCapture?.(e.pointerId);
   wake(); // resume the loop so interactive redraws are shown
   haptic('LIGHT'); // tactile feedback for the touch interaction
-  if (instance.onDown) forEachMirror(x, y, 0, 0, (xk, yk, _dx, _dy, k) => sendEvent(0, xk, yk, 0, 0, k));
+  touchTrail = [[x, y, performance.now()]];
+  forEachMirror(x, y, 0, 0, (xk, yk, _dx, _dy, k) => {
+    spawnRipple(xk, yk, 8, k === 0 ? 48 : 32);
+    if (instance.onDown) sendEvent(0, xk, yk, 0, 0, k);
+  });
+  kickTouchFx();
+  updateTouchBar();
   e.preventDefault();
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -418,8 +581,15 @@ canvas.addEventListener('pointermove', (e) => {
   const dy = y - pointer.lastY;
   if (dx === 0 && dy === 0) return;
   pointer.dist += Math.hypot(dx, dy);
+  if (pointer.dist - pointer.hapticMark >= 180) {
+    pointer.hapticMark = pointer.dist;
+    haptic('LIGHT');
+  }
   pointer.lastX = x;
   pointer.lastY = y;
+  touchTrail.push([x, y, performance.now()]);
+  if (touchTrail.length > 18) touchTrail.shift();
+  kickTouchFx();
   idleFrames = 0;
   if (idle) wake();
   if (instance.onMove) forEachMirror(x, y, dx, dy, (xk, yk, dxk, dyk, k) => sendEvent(1, xk, yk, dxk, dyk, k));
@@ -429,8 +599,11 @@ function endPointer(e) {
   const [x, y] = canvasXY(e);
   const dist = pointer.dist;
   pointer = null;
+  document.body.classList.remove('touching');
   wake();
   if (instance.onUp) forEachMirror(x, y, 0, 0, (xk, yk, _dx, _dy, k) => sendEvent(2, xk, yk, dist, 0, k));
+  updateTouchBar();
+  kickTouchFx();
 }
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
@@ -585,6 +758,7 @@ function rebuildLookControls() {
       debounceRegen();
     } else if (key === 'sym') {
       // input-only setting: takes effect on the next touch, nothing to redraw
+      updateTouchBar();
       updateHash();
       persist();
     } else {
@@ -624,6 +798,7 @@ function openSheet(pane) {
   }
   els.sheetScroller.scrollTop = 0; // each pane starts at its top
   els.sheet.classList.add('open');
+  document.body.classList.add('sheet-open');
   if (pane === 'patterns') {
     buildThumbs();
     renderFavs();
@@ -635,6 +810,7 @@ function openSheet(pane) {
 function closeSheet() {
   activePane = null;
   els.sheet.classList.remove('open');
+  document.body.classList.remove('sheet-open');
   for (const p of PANES) els.tabs[p].classList.remove('active');
 }
 
@@ -754,16 +930,26 @@ function buildThumbs() {
   const sig = state.paletteName + '|' + state.look.sat + '|' + state.look.weight;
   if (thumbSignature === sig) return;
   thumbSignature = sig;
-  // render one preview per animation frame so the sheet never janks; a new run
-  // (palette changed mid-render) cancels the previous queue
+  // render visible cards first (3 per frame so the active tab fills almost
+  // instantly without janking); a new run cancels any previous queue
   const run = ++thumbRun;
-  const queue = thumbTargets.slice();
+  const visible = [];
+  const rest = [];
+  for (const item of thumbTargets) {
+    if (item[1].parentElement && !item[1].parentElement.hidden) visible.push(item);
+    else rest.push(item);
+  }
+  const queue = visible.concat(rest);
   const step = () => {
     if (run !== thumbRun) return;
-    const item = queue.shift();
-    if (!item) return;
-    renderThumb(item[0], item[1]);
-    requestAnimationFrame(step);
+    const t0 = performance.now();
+    let count = 0;
+    while (queue.length && count < 3 && performance.now() - t0 < 12) {
+      const item = queue.shift();
+      renderThumb(item[0], item[1]);
+      count++;
+    }
+    if (queue.length) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
 }
@@ -1370,6 +1556,22 @@ function init() {
     surprise();
   });
   els.regen.addEventListener('click', regenerate);
+  els.touchSym.addEventListener('click', () => {
+    const idx = SYM_CYCLE.indexOf(String(state.look.sym));
+    const next = SYM_CYCLE[(idx + 1) % SYM_CYCLE.length];
+    state.look.sym = next;
+    rebuildLookControls();
+    updateTouchBar();
+    updateHash();
+    persist();
+    haptic('LIGHT');
+    toast(next === 'off' ? 'Touch symmetry off' : `${next}× kaleidoscope touch on`, 1400);
+  });
+  els.touchReset.addEventListener('click', () => {
+    haptic('LIGHT');
+    regenerate();
+    toast('Touches cleared', 1200);
+  });
   els.play.addEventListener('click', () => {
     if (finished) {
       regenerate();
@@ -1464,7 +1666,7 @@ function init() {
   setupNative();
   armNudgeTimer();
   regenerate();
-  if (firstRun) setTimeout(() => toast('Tap the dice for a new piece · Patterns has 70 more', 4200), 1400);
+  if (firstRun) setTimeout(() => toast('Drag on the canvas to sculpt · 70 patterns inside Patterns', 4200), 1400);
   requestAnimationFrame(tick);
   window.__geomakerReady = true;
 // hooks for test/export.html (only with ?test in the URL)

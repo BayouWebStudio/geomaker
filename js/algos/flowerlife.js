@@ -8,7 +8,7 @@ import { TAU, samplePalette, withAlpha } from '../core/util.js';
 
 export default {
   id: 'flowerlife',
-  name: 'Flower of Life',
+  name: 'Vesica Lattice',
   category: 'Geometric',
   description: 'The overlapping-circle lattice — seed, flower, or an endless field of vesica petals.',
   params: [

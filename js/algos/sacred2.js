@@ -9,7 +9,9 @@ export default {
   id: 'sacred2',
   name: 'Sacred Geometry II',
   category: 'Geometric',
-  description: "Metatron's Cube, the Vesica Piscis construction, and nested Merkaba hexagrams.",
+  interactive: true,
+  hint: 'Drag ↔ to rotate · ↕ to scale the construction',
+  description: "Metatron's Cube, the Vesica Piscis construction, and nested Merkaba hexagrams — drag to rotate and scale.",
   params: [
     {
       key: 'figure', label: 'Figure', type: 'select', value: 'metatron',
@@ -165,23 +167,31 @@ export default {
       }
     }
 
-    let drawn = false;
+    let rotDeg = P.rotation;
+    let zoom = 1;
+    let dirty = true;
     return {
       frame() {
-        if (drawn) return false;
-        drawn = true;
+        if (!dirty) return true;
+        dirty = false;
         ctx.fillStyle = palette.bg;
         ctx.fillRect(0, 0, width, height);
         ctx.save();
         ctx.translate(cx, cy);
-        ctx.rotate((P.rotation * Math.PI) / 180);
-        ctx.lineWidth = P.lineWidth;
+        ctx.rotate((rotDeg * Math.PI) / 180);
+        ctx.scale(zoom, zoom);
+        ctx.lineWidth = P.lineWidth / Math.sqrt(zoom);
         ctx.lineJoin = 'round';
         if (P.figure === 'vesica') vesica();
         else if (P.figure === 'merkaba') merkaba();
         else metatron();
         ctx.restore();
-        return false;
+        return true;
+      },
+      onMove(x, y, dx, dy) {
+        rotDeg = (rotDeg + dx * 0.5 + 360) % 360;
+        zoom = Math.max(0.55, Math.min(1.5, zoom - dy * 0.0025));
+        dirty = true;
       },
     };
   },
