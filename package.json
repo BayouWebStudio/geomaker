@@ -1,6 +1,6 @@
 {
   "name": "geomaker",
-  "version": "0.8.0",
+  "version": "1.2.0",
   "description": "GeoMaker — an organic pattern / generative art studio that runs entirely in the browser.",
   "type": "module",
   "scripts": {
