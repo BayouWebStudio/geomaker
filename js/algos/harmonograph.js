@@ -25,11 +25,11 @@ export default {
     { key: 'detune', label: 'Detune', type: 'range', min: 0, max: 0.04, step: 0.0005, value: 0.008 },
     { key: 'phase', label: 'Phase', type: 'range', min: 0, max: 360, step: 1, value: 90 },
     { key: 'damping', label: 'Damping', type: 'range', min: 0.0002, max: 0.01, step: 0.0002, value: 0.0014 },
-    { key: 'turns', label: 'Pen time (turns)', type: 'range', min: 20, max: 200, step: 5, value: 90 },
+    { key: 'turns', label: 'Pen time (turns)', type: 'range', min: 40, max: 200, step: 5, value: 90 },
     { key: 'teeth', label: 'Teeth (guilloché)', type: 'range', min: 4, max: 60, step: 1, value: 24 },
-    { key: 'rings', label: 'Rings (guilloché)', type: 'range', min: 1, max: 12, step: 1, value: 6 },
-    { key: 'lineWidth', label: 'Line width', type: 'range', min: 0.3, max: 3, step: 0.05, value: 0.7 },
-    { key: 'opacity', label: 'Ink opacity', type: 'range', min: 0.2, max: 1, step: 0.05, value: 0.8 },
+    { key: 'rings', label: 'Rings (guilloché)', type: 'range', min: 2, max: 12, step: 1, value: 6 },
+    { key: 'lineWidth', label: 'Line width', type: 'range', min: 0.65, max: 3, step: 0.05, value: 0.7 },
+    { key: 'opacity', label: 'Ink opacity', type: 'range', min: 0.45, max: 1, step: 0.05, value: 0.8 },
     {
       key: 'colorMode', label: 'Color along path', type: 'select', value: 'time',
       options: [

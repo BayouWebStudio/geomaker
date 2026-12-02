@@ -19,9 +19,9 @@ export default {
         { value: 'merkaba', label: 'Merkaba (nested)' },
       ],
     },
-    { key: 'scale', label: 'Size', type: 'range', min: 0.4, max: 1.1, step: 0.02, value: 0.84 },
+    { key: 'scale', label: 'Size', type: 'range', min: 0.6, max: 1.1, step: 0.02, value: 0.84 },
     { key: 'rotation', label: 'Rotation', type: 'range', min: 0, max: 360, step: 1, value: 0 },
-    { key: 'lineWidth', label: 'Line width', type: 'range', min: 0.3, max: 5, step: 0.1, value: 1.3 },
+    { key: 'lineWidth', label: 'Line width', type: 'range', min: 0.9, max: 5, step: 0.1, value: 1.3 },
     { key: 'circles', label: 'Show construction circles', type: 'checkbox', value: true },
     {
       key: 'lines', label: 'Lines (Metatron)', type: 'select', value: 'all',

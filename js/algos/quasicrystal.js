@@ -2,7 +2,7 @@
 // of an odd number of waves never repeats — it forms a quasiperiodic lattice
 // with N-fold symmetry. Interactive: drag to rotate and phase-shift the waves.
 
-import { clamp, samplePalette, hexToRgb } from '../core/util.js';
+import { clamp, samplePalette, hexToRgb, gridDetail } from '../core/util.js';
 
 const MAXW = 720;
 
@@ -16,16 +16,17 @@ export default {
   params: [
     { key: 'waves', label: 'Waves (symmetry)', type: 'range', min: 3, max: 12, step: 1, value: 5 },
     { key: 'freq', label: 'Frequency', type: 'range', min: 0.02, max: 0.3, step: 0.005, value: 0.09 },
-    { key: 'contrast', label: 'Contrast', type: 'range', min: 0.2, max: 6, step: 0.1, value: 1.6 },
+    { key: 'contrast', label: 'Contrast', type: 'range', min: 0.7, max: 6, step: 0.1, value: 1.6 },
     { key: 'colorMode', label: 'Color', type: 'select', value: 'duotone', options: [
       { value: 'duotone', label: 'duotone' },
       { value: 'spectrum', label: 'spectrum' },
     ] },
   ],
 
-  create({ ctx, width, height, palette, params }) {
+  create({ ctx, width, height, palette, params, detail }) {
     const P = params;
-    const scale = Math.min(1, MAXW / width);
+    const base = Math.min(1, MAXW / width);
+    const scale = base * gridDetail(width * base, height * base, detail);
     const gw = Math.max(2, Math.round(width * scale));
     const gh = Math.max(2, Math.round(height * scale));
     const off = document.createElement('canvas');

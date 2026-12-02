@@ -3,7 +3,7 @@
 // a log curve — the orbit condenses into smoke-like filaments. Progressive:
 // each frame adds iterations and re-exposes. Drag to bend the parameters.
 
-import { clamp, samplePalette, hexToRgb } from '../core/util.js';
+import { clamp, samplePalette, hexToRgb, gridDetail } from '../core/util.js';
 
 const MAXW = 860; // density-buffer cap; upscaled to the canvas
 
@@ -38,7 +38,7 @@ export default {
     },
   ],
 
-  create({ ctx, width, height, rng, palette, params }) {
+  create({ ctx, width, height, rng, palette, params, detail }) {
     const P = params;
     // seeded parameters land in ranges that reliably produce structure
     let a = P.seedParams ? rng.range(1.2, 2.6) * (rng.random() < 0.5 ? -1 : 1) : P.a;
@@ -46,7 +46,8 @@ export default {
     let c = P.seedParams ? rng.range(0.6, 2.2) * (rng.random() < 0.5 ? -1 : 1) : P.c;
     let d = P.seedParams ? rng.range(0.6, 2.2) * (rng.random() < 0.5 ? -1 : 1) : P.d;
 
-    const scale = Math.min(1, MAXW / width);
+    const base = Math.min(1, MAXW / width);
+    const scale = base * gridDetail(width * base, height * base, Math.min(detail || 1, 2));
     const gw = Math.max(2, Math.round(width * scale));
     const gh = Math.max(2, Math.round(height * scale));
     const off = document.createElement('canvas');
@@ -61,8 +62,10 @@ export default {
     let x = 0.1;
     let y = 0.1;
     let done = 0;
-    const total = P.budget * 1e6;
-    const PER_FRAME = 140000;
+    // a finer grid needs proportionally more points to look as dense
+    const cells = (gw * gh) / (width * base * height * base);
+    const total = P.budget * 1e6 * cells;
+    const PER_FRAME = Math.round(140000 * cells);
 
     const stops = P.colorMode === 'mono'
       ? [palette.bg, samplePalette(palette.colors, 0.8)]

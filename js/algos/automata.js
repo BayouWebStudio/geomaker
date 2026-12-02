@@ -16,7 +16,7 @@ export default {
         { value: 'cyclic', label: '2D excitable (spiral waves)' },
       ],
     },
-    { key: 'rule', label: 'Rule (elementary)', type: 'range', min: 0, max: 255, step: 1, value: 30 },
+    { key: 'rule', label: 'Rule (elementary)', type: 'range', min: 18, max: 254, step: 1, value: 30 },
     {
       key: 'start', label: 'Seed (elementary)', type: 'select', value: 'single',
       options: [

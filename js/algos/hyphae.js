@@ -14,7 +14,7 @@ export default {
   hint: 'tap to plant a spore · drag to seed growth along your finger',
   description: 'Branching root-like walkers that wander, split and avoid each other — tap or drag to plant new growth.',
   params: [
-    { key: 'seeds', label: 'Starting points', type: 'range', min: 1, max: 16, step: 1, value: 6 },
+    { key: 'seeds', label: 'Starting points', type: 'range', min: 4, max: 16, step: 1, value: 6 },
     {
       key: 'origin', label: 'Grow from', type: 'select', value: 'scattered',
       options: [
@@ -26,15 +26,15 @@ export default {
     },
     { key: 'wiggle', label: 'Wiggle', type: 'range', min: 0, max: 1.5, step: 0.05, value: 0.25 },
     { key: 'fieldBend', label: 'Flow influence', type: 'range', min: 0, max: 1.2, step: 0.05, value: 0.4 },
-    { key: 'branch', label: 'Branch chance', type: 'range', min: 0.005, max: 0.2, step: 0.005, value: 0.075 },
+    { key: 'branch', label: 'Branch chance', type: 'range', min: 0.02, max: 0.2, step: 0.005, value: 0.075 },
     { key: 'spread', label: 'Branch angle', type: 'range', min: 0.2, max: 1.6, step: 0.05, value: 0.7 },
-    { key: 'maxWalkers', label: 'Max branches', type: 'range', min: 50, max: 2500, step: 50, value: 1200 },
-    { key: 'stepLen', label: 'Step length', type: 'range', min: 1, max: 5, step: 0.25, value: 2 },
-    { key: 'startWidth', label: 'Trunk width', type: 'range', min: 0.8, max: 9, step: 0.2, value: 3.6 },
-    { key: 'decay', label: 'Lifespan', type: 'range', min: 0.97, max: 0.999, step: 0.001, value: 0.994 },
+    { key: 'maxWalkers', label: 'Max branches', type: 'range', min: 250, max: 2500, step: 50, value: 1200 },
+    { key: 'stepLen', label: 'Step length', type: 'range', min: 1.5, max: 5, step: 0.25, value: 2 },
+    { key: 'startWidth', label: 'Trunk width', type: 'range', min: 2.6, max: 9, step: 0.2, value: 3.6 },
+    { key: 'decay', label: 'Lifespan', type: 'range', min: 0.991, max: 0.999, step: 0.001, value: 0.994 },
     { key: 'avoid', label: 'Self-avoiding', type: 'checkbox', value: true },
-    { key: 'speed', label: 'Sim speed', type: 'range', min: 1, max: 12, step: 1, value: 4 },
-    { key: 'opacity', label: 'Opacity', type: 'range', min: 0.15, max: 1, step: 0.05, value: 0.9 },
+    { key: 'speed', label: 'Sim speed', type: 'range', min: 3, max: 12, step: 1, value: 4 },
+    { key: 'opacity', label: 'Opacity', type: 'range', min: 0.6, max: 1, step: 0.05, value: 0.9 },
     {
       key: 'colorBy', label: 'Color by', type: 'select', value: 'depth',
       options: [

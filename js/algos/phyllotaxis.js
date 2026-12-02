@@ -15,12 +15,12 @@ export default {
   hint: 'Drag ↔ to shift the angle · ↕ to change spacing',
   description: 'Sunflower seed-head spirals at the golden angle. Drag to detune the angle and watch the spirals reorganize.',
   params: [
-    { key: 'count', label: 'Seeds', type: 'range', min: 200, max: 4000, step: 50, value: 1400 },
+    { key: 'count', label: 'Seeds', type: 'range', min: 400, max: 4000, step: 50, value: 1400 },
     { key: 'angle', label: 'Divergence angle°', type: 'range', min: 136.5, max: 138.5, step: 0.01, value: GOLDEN },
-    { key: 'spacing', label: 'Spacing', type: 'range', min: 3, max: 16, step: 0.2, value: 7 },
-    { key: 'dotMin', label: 'Dot size (center)', type: 'range', min: 0.5, max: 8, step: 0.5, value: 2 },
-    { key: 'dotMax', label: 'Dot size (edge)', type: 'range', min: 1, max: 18, step: 0.5, value: 7 },
-    { key: 'opacity', label: 'Opacity', type: 'range', min: 0.2, max: 1, step: 0.05, value: 0.95 },
+    { key: 'spacing', label: 'Spacing', type: 'range', min: 4.6, max: 16, step: 0.2, value: 7 },
+    { key: 'dotMin', label: 'Dot size (center)', type: 'range', min: 1.5, max: 8, step: 0.5, value: 2 },
+    { key: 'dotMax', label: 'Dot size (edge)', type: 'range', min: 3, max: 18, step: 0.5, value: 7 },
+    { key: 'opacity', label: 'Opacity', type: 'range', min: 0.45, max: 1, step: 0.05, value: 0.95 },
     {
       key: 'colorMode', label: 'Color by', type: 'select', value: 'radius',
       options: [

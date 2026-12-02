@@ -30,9 +30,9 @@ export default {
         { value: 'sierpinski', label: 'Sierpinski' },
       ],
     },
-    { key: 'iterations', label: 'Iterations', type: 'range', min: 1, max: 8, step: 1, value: 5 },
-    { key: 'angle', label: 'Angle°', type: 'range', min: 5, max: 120, step: 1, value: 25 },
-    { key: 'lineWidth', label: 'Line width', type: 'range', min: 0.4, max: 4, step: 0.1, value: 1.2 },
+    { key: 'iterations', label: 'Iterations', type: 'range', min: 3, max: 8, step: 1, value: 5 },
+    { key: 'angle', label: 'Angle°', type: 'range', min: 12, max: 120, step: 1, value: 25 },
+    { key: 'lineWidth', label: 'Line width', type: 'range', min: 1.0, max: 4, step: 0.1, value: 1.2 },
     { key: 'colorMode', label: 'Color by', type: 'select', value: 'depth', options: [
       { value: 'depth', label: 'growth (along path)' },
       { value: 'mono', label: 'single ink' },

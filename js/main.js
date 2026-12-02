@@ -34,8 +34,9 @@ const LOOK_SCHEMA = [
   },
 ];
 
-const PANES = ['patterns', 'style', 'tune'];
-const CATEGORIES = ['All', 'Organic', 'Geometric', 'Fractal', 'Saved'];
+const PANES = ['patterns', 'style', 'tune', 'export'];
+const CATEGORIES = ['All', 'Japanese', 'Geometric', 'Organic', 'Fractal', 'Touch', 'Saved'];
+const GROUP_ORDER = ['Japanese', 'Geometric', 'Organic', 'Fractal'];
 
 const canvas = document.getElementById('art');
 const ctx = canvas.getContext('2d');
@@ -52,6 +53,19 @@ function blit() {
   ctx.drawImage(buffer, 0, 0);
 }
 
+// Count the real drawing calls made on the buffer. Many generators stay
+// "live" forever so they can react to touch, returning true from frame() while
+// drawing nothing; counting lets the loop notice an idle piece and sleep
+// instead of re-blitting a full-screen canvas 60 times a second.
+const drawOps = { n: 0 };
+for (const k of ['fill', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'drawImage', 'putImageData', 'fillText', 'strokeText']) {
+  const orig = bctx[k];
+  bctx[k] = function () {
+    drawOps.n++;
+    return orig.apply(this, arguments);
+  };
+}
+
 const els = {
   showUi: document.getElementById('show-ui'),
   fav: document.getElementById('btn-fav'),
@@ -64,11 +78,13 @@ const els = {
     patterns: document.getElementById('pane-patterns'),
     style: document.getElementById('pane-style'),
     tune: document.getElementById('pane-tune'),
+    export: document.getElementById('pane-export'),
   },
   tabs: {
     patterns: document.getElementById('tab-patterns'),
     style: document.getElementById('tab-style'),
     tune: document.getElementById('tab-tune'),
+    export: document.getElementById('tab-export'),
   },
   patternChips: document.getElementById('pattern-chips'),
   patternGrid: document.getElementById('pattern-grid'),
@@ -87,7 +103,12 @@ const els = {
   play: document.getElementById('btn-play'),
   link: document.getElementById('btn-link'),
   shuffle: document.getElementById('btn-shuffle'),
-  save: document.getElementById('btn-save'),
+  save: document.getElementById('btn-export'),
+  exportControls: document.getElementById('export-controls'),
+  exportNote: document.getElementById('export-note'),
+  exportVesica: document.getElementById('export-vesica'),
+  patternsVesica: document.getElementById('patterns-vesica'),
+  aboutGetApp: document.getElementById('about-get-app'),
   toast: document.getElementById('toast'),
   about: document.getElementById('about'),
   aboutClose: document.getElementById('about-close'),
@@ -100,10 +121,10 @@ const els = {
 
 const FAVS_KEY = 'geomaker-favs-v1';
 
-// Optional public URL of the hosted web app. If set (e.g. a GitHub Pages /
-// custom domain), the native Share action shares a real one-tap reproduce link;
-// otherwise it shares a readable "recipe" of the piece.
-const SHARE_BASE = '';
+// Public URL of the hosted web app: share links open the exact piece there
+// (same seed, same art), in any browser.
+const SHARE_BASE = 'https://vesica.studio/geomaker/app/';
+const EXPORT_KEY = 'geomaker-export-v1';
 
 const state = {
   algoId: ALGORITHMS[0].id,
@@ -147,6 +168,61 @@ function adjustedPalette() {
 let instance = null;
 let playing = false;
 let finished = false;
+let idle = false; // live but drawing nothing: the loop sleeps until the next touch
+let idleFrames = 0;
+const IDLE_AFTER = 20;
+
+// Everything needed to rebuild the piece on screen somewhere else (a bigger
+// export canvas, a reopened favorite): the inputs the instance was created
+// with, how many frames it has run, and every touch it received, stamped with
+// the frame it arrived on. Generators are deterministic in (frames, touches),
+// so replaying the log reproduces the art exactly.
+let session = null;
+const LOG_CAP = 12000;
+
+// `detail` = output pixels per CSS pixel for pixel-field generators: 1 on
+// screen (fast enough to drag), the full export scale when saving large.
+function makeInstance(targetCtx, s, detail = 1) {
+  const rng = createRng(`${s.seed}::${s.algo.id}`);
+  const noise = createNoise(rng);
+  targetCtx.fillStyle = s.palette.bg;
+  targetCtx.fillRect(0, 0, s.w, s.h);
+  applyLineWeight(targetCtx, s.weight);
+  return s.algo.create({ ctx: targetCtx, width: s.w, height: s.h, rng, noise, palette: s.palette, params: s.params, detail });
+}
+
+function stepFrame() {
+  session.frames++;
+  return instance.frame();
+}
+
+// event = [frame, type (0 down, 1 move, 2 up), a, b, c, d, mirror]
+function applyEvent(inst, ev) {
+  if (ev[1] === 0) inst.onDown?.(ev[2], ev[3], ev[6]);
+  else if (ev[1] === 1) inst.onMove?.(ev[2], ev[3], ev[4], ev[5], ev[6]);
+  else inst.onUp?.(ev[2], ev[3], ev[4], ev[6]);
+}
+
+const r1 = (v) => Math.round(v * 10) / 10;
+
+function sendEvent(type, a, b, c, d, k) {
+  const ev = [session.frames, type, r1(a), r1(b), r1(c), r1(d), k];
+  applyEvent(instance, ev);
+  if (session.log.length < LOG_CAP) session.log.push(ev);
+  else session.overflow = true;
+}
+
+function wake() {
+  idle = false;
+  idleFrames = 0;
+  playing = true;
+  if (finished) {
+    // touching a finished piece wakes it: the instance decides whether it
+    // still has anything to do (it returns false again if truly done)
+    finished = false;
+  }
+  setPlayButton();
+}
 
 function schemaDefaults(algo) {
   const out = {};
@@ -158,8 +234,12 @@ function currentParams(algo) {
   return { ...schemaDefaults(algo), ...(state.params[algo.id] || {}) };
 }
 
+function screenScale() {
+  return Math.min(window.devicePixelRatio || 1, 2);
+}
+
 function fitCanvas() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = screenScale();
   const w = window.innerWidth;
   const h = window.innerHeight;
   const pw = Math.round(w * dpr);
@@ -178,16 +258,20 @@ function fitCanvas() {
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0); // visible canvas: pixel-exact blits only
   bctx.setTransform(dpr, 0, 0, dpr, 0, 0); // algorithms draw in CSS px
-  return { w, h };
+  return { w, h, dpr };
 }
 
 // Grain + vignette live on the #fx canvas (blend mode: overlay). Neutral gray
 // (128) is a no-op under overlay, so grain speckles around 128 and the
 // vignette pulls toward black at the edges.
 function updateFx() {
+  paintFx(fxCtx, fxCanvas.width, fxCanvas.height, 1);
+}
+
+// k = how many output pixels one screen pixel covers (exports paint the same
+// grain, enlarged, so a 4K save matches what was on screen)
+function paintFx(fxCtx, w, h, k) {
   const { grain, vignette } = state.look;
-  const w = fxCanvas.width;
-  const h = fxCanvas.height;
   fxCtx.setTransform(1, 0, 0, 1, 0, 0);
   fxCtx.clearRect(0, 0, w, h);
   if (grain <= 0 && vignette <= 0) return;
@@ -205,8 +289,12 @@ function updateFx() {
       img.data[i + 3] = 255;
     }
     tctx.putImageData(img, 0, 0);
+    fxCtx.save();
+    fxCtx.imageSmoothingEnabled = false;
+    fxCtx.scale(k, k);
     fxCtx.fillStyle = fxCtx.createPattern(tile, 'repeat');
-    fxCtx.fillRect(0, 0, w, h);
+    fxCtx.fillRect(0, 0, w / k + 1, h / k + 1);
+    fxCtx.restore();
   } else {
     fxCtx.fillStyle = '#808080';
     fxCtx.fillRect(0, 0, w, h);
@@ -223,35 +311,50 @@ function updateFx() {
 }
 
 function setPlayButton() {
-  const label = finished ? 'Replay' : playing ? 'Pause' : 'Resume';
+  const label = finished || idle ? 'Replay' : playing ? 'Pause' : 'Resume';
   els.play.textContent = label;
   els.play.title = `${label} (P)`;
 }
 
 let lastRegen = 0;
 
-function regenerate() {
+// `replay` (optional) = { log, frames } from a saved favorite: the touches are
+// re-applied so a piece that was shaped by hand reopens the way it was saved.
+function regenerate(replay) {
   const algo = algoById(state.algoId);
-  const { w, h } = fitCanvas();
-  const palette = adjustedPalette();
-  // namespace the seed per algorithm so switching algos gives fresh compositions
-  const rng = createRng(`${state.seed}::${algo.id}`);
-  const noise = createNoise(rng);
-  bctx.fillStyle = palette.bg;
-  bctx.fillRect(0, 0, w, h);
-  applyLineWeight(bctx, state.look.weight);
-  instance = algo.create({ ctx: bctx, width: w, height: h, rng, noise, palette, params: currentParams(algo) });
+  const { w, h, dpr } = fitCanvas();
+  // the seed is namespaced per algorithm (see makeInstance) so switching
+  // algos gives fresh compositions
+  session = {
+    algo, w, h, palette: adjustedPalette(), params: currentParams(algo),
+    seed: state.seed, weight: state.look.weight, frames: 0, log: [], overflow: false,
+  };
+  instance = makeInstance(bctx, session);
   finished = false;
   playing = true;
-  // pump the new render synchronously for up to ~70ms before showing it:
-  // one-shot patterns finish outright (live slider scrubbing, no flash) and
-  // progressive ones get a visible head start instead of a bare background
+  idle = false;
+  idleFrames = 0;
+  pointer = null;
   const t0 = performance.now();
-  for (let i = 0; i < 240 && performance.now() - t0 < 70; i++) {
-    if (instance.frame() === false) {
-      finished = true;
-      playing = false;
-      break;
+  if (replay && replay.w === w && replay.h === h) {
+    // same canvas size as when it was saved, so the coordinates still line up
+    for (const ev of replay.log) {
+      while (session.frames < ev[0] && performance.now() - t0 < 1500) stepFrame();
+      applyEvent(instance, ev);
+      session.log.push(ev);
+    }
+    while (session.frames < replay.frames && performance.now() - t0 < 1500) stepFrame();
+    stepFrame();
+  } else {
+    // pump the new render synchronously for up to ~70ms before showing it:
+    // one-shot patterns finish outright (live slider scrubbing, no flash) and
+    // progressive ones get a visible head start instead of a bare background
+    for (let i = 0; i < 240 && performance.now() - t0 < 70; i++) {
+      if (stepFrame() === false) {
+        finished = true;
+        playing = false;
+        break;
+      }
     }
   }
   blit();
@@ -300,48 +403,55 @@ function forEachMirror(x, y, dx, dy, fn) {
 canvas.addEventListener('pointerdown', (e) => {
   if (!instance || !(instance.onDown || instance.onMove || instance.onUp)) return;
   const [x, y] = canvasXY(e);
+  if (pointer) return; // one finger drives the piece; a second touch is ignored
   pointer = { lastX: x, lastY: y, dist: 0, id: e.pointerId };
   canvas.setPointerCapture?.(e.pointerId);
-  playing = true; // resume the loop so interactive redraws are shown
-  if (finished) {
-    // touching a finished piece wakes it: the instance decides whether it
-    // still has anything to do (it returns false again if truly done)
-    finished = false;
-    setPlayButton();
-  }
+  wake(); // resume the loop so interactive redraws are shown
   haptic('LIGHT'); // tactile feedback for the touch interaction
-  if (instance.onDown) forEachMirror(x, y, 0, 0, (xk, yk, _dx, _dy, k) => instance.onDown(xk, yk, k));
+  if (instance.onDown) forEachMirror(x, y, 0, 0, (xk, yk, _dx, _dy, k) => sendEvent(0, xk, yk, 0, 0, k));
   e.preventDefault();
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (!pointer || !instance) return;
+  if (!pointer || !instance || e.pointerId !== pointer.id) return;
   const [x, y] = canvasXY(e);
   const dx = x - pointer.lastX;
   const dy = y - pointer.lastY;
+  if (dx === 0 && dy === 0) return;
   pointer.dist += Math.hypot(dx, dy);
   pointer.lastX = x;
   pointer.lastY = y;
-  if (instance.onMove) forEachMirror(x, y, dx, dy, (xk, yk, dxk, dyk, k) => instance.onMove(xk, yk, dxk, dyk, k));
+  idleFrames = 0;
+  if (idle) wake();
+  if (instance.onMove) forEachMirror(x, y, dx, dy, (xk, yk, dxk, dyk, k) => sendEvent(1, xk, yk, dxk, dyk, k));
 });
 function endPointer(e) {
-  if (!pointer || !instance) return;
+  if (!pointer || !instance || e.pointerId !== pointer.id) return;
   const [x, y] = canvasXY(e);
   const dist = pointer.dist;
-  if (instance.onUp) forEachMirror(x, y, 0, 0, (xk, yk, _dx, _dy, k) => instance.onUp(xk, yk, dist, k));
   pointer = null;
+  wake();
+  if (instance.onUp) forEachMirror(x, y, 0, 0, (xk, yk, _dx, _dy, k) => sendEvent(2, xk, yk, dist, 0, k));
 }
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
 
 function tick() {
   requestAnimationFrame(tick);
-  if (playing && instance && !finished) {
-    if (instance.frame() === false) {
-      finished = true;
-      playing = false;
-      setPlayButton();
-    }
+  if (!playing || !instance || finished || idle || exporting) return;
+  const before = drawOps.n;
+  if (stepFrame() === false) {
+    finished = true;
+    playing = false;
+    setPlayButton();
+  }
+  if (drawOps.n !== before) {
+    idleFrames = 0;
     blit();
+  } else if (!pointer && ++idleFrames >= IDLE_AFTER) {
+    // nothing drawn for a while and no finger down: sleep until the next touch
+    idle = true;
+    idleFrames = 0;
+    setPlayButton();
   }
 }
 
@@ -438,7 +548,7 @@ function restore() {
 
 // ---- ui wiring ----
 
-function toast(msg) {
+function toast(msg, ms = 1800) {
   els.toast.textContent = msg;
   els.toast.hidden = false;
   els.toast.classList.add('show');
@@ -446,7 +556,7 @@ function toast(msg) {
   toast.timer = setTimeout(() => {
     els.toast.classList.remove('show');
     toast.timer = setTimeout(() => (els.toast.hidden = true), 300);
-  }, 1800);
+  }, ms);
 }
 
 let regenTimer = 0;
@@ -519,6 +629,7 @@ function openSheet(pane) {
     renderFavs();
     markActiveThumb();
   }
+  if (pane === 'export') rebuildExportControls();
 }
 
 function closeSheet() {
@@ -592,7 +703,8 @@ function buildPatternDom() {
     if (!groups.has(cat)) groups.set(cat, []);
     groups.get(cat).push(algo);
   }
-  for (const [cat, list] of groups) {
+  const ordered = [...groups].sort((a, b) => GROUP_ORDER.indexOf(a[0]) - GROUP_ORDER.indexOf(b[0]));
+  for (const [cat, list] of ordered) {
     const label = document.createElement('div');
     label.className = 'grid-label';
     label.dataset.cat = cat;
@@ -604,6 +716,7 @@ function buildPatternDom() {
       card.className = 'thumb';
       card.dataset.algo = algo.id;
       card.dataset.cat = cat;
+      if (algo.interactive) card.dataset.touch = '1';
       const cv = document.createElement('canvas');
       cv.width = 258;
       cv.height = 172;
@@ -668,7 +781,8 @@ function applyCatFilter() {
   els.patternGrid.hidden = saved;
   if (!saved) {
     for (const node of els.patternGrid.children) {
-      node.hidden = activeCat !== 'All' && node.dataset.cat !== activeCat;
+      if (activeCat === 'Touch') node.hidden = !node.dataset.touch;
+      else node.hidden = activeCat !== 'All' && node.dataset.cat !== activeCat;
     }
   }
   for (const chip of els.patternChips.children) {
@@ -686,6 +800,7 @@ function buildCategoryChips() {
     chip.addEventListener('click', () => {
       activeCat = cat;
       applyCatFilter();
+      els.sheetScroller.scrollTop = 0;
       if (cat === 'Saved') renderFavs();
     });
     els.patternChips.append(chip);
@@ -762,8 +877,9 @@ function loadFavs() {
 function saveFavs(favs) {
   try {
     localStorage.setItem(FAVS_KEY, JSON.stringify(favs));
+    return true;
   } catch {
-    /* storage full/unavailable — favorites are best-effort */
+    return false; // storage full/unavailable — favorites are best-effort
   }
 }
 
@@ -800,7 +916,7 @@ function renderFavs() {
       noteInteraction();
       applySnapshot(fav);
       syncUiFromState();
-      regenerate();
+      regenerate(fav.touch);
     });
     els.favGrid.append(card);
   });
@@ -822,9 +938,18 @@ function addFavorite() {
     look: { ...state.look },
     img: thumb.toDataURL('image/jpeg', 0.72),
     t: Date.now(),
+    // touches made on the piece, so it reopens as saved (skipped when the
+    // history is too long to replay quickly)
+    touch: session.log.length && !session.overflow && session.log.length <= 4000 && session.frames <= 900
+      ? { w: session.w, h: session.h, frames: session.frames, log: session.log.slice() }
+      : undefined,
   });
   if (favs.length > 36) favs.length = 36;
-  saveFavs(favs);
+  if (!saveFavs(favs) && favs[0].touch) {
+    // storage is full: keep the favorite, drop its touch history
+    delete favs[0].touch;
+    saveFavs(favs);
+  }
   updateFavChip();
   if (activePane === 'patterns') renderFavs();
   haptic('MEDIUM');
@@ -868,6 +993,21 @@ const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform 
 
 const NUDGE_KEY = 'geomaker-vesica-nudge-v1';
 const VESICA_URL = 'https://apps.apple.com/us/app/vesica-studio/id6769260202';
+const GEOMAKER_URL = 'https://apps.apple.com/us/app/geomaker-pattern-studio/id6788042136';
+// App Store campaign tagging: with the provider id set, every link below shows
+// up by name under Sources → Campaigns in App Analytics, so we can see how
+// many Vesica downloads GeoMaker sends (measured by Apple; the app itself
+// still collects nothing). Empty = plain links.
+const APPLE_PROVIDER_ID = '';
+
+function storeLink(base, campaign) {
+  if (!APPLE_PROVIDER_ID) return base;
+  return `${base}?pt=${APPLE_PROVIDER_ID}&ct=${campaign}&mt=8`;
+}
+
+function openVesica(campaign) {
+  window.open(storeLink(VESICA_URL, campaign), '_blank');
+}
 const NUDGE_AFTER_MS = 3 * 60 * 1000;
 const NUDGE_AFTER_TAPS = 15;
 
@@ -891,6 +1031,7 @@ function markNudgeShown() {
 }
 
 function openNudge() {
+  els.nudge.dataset.from = 'auto';
   els.nudge.hidden = false;
   markNudgeShown();
 }
@@ -925,65 +1066,243 @@ function haptic(style = 'LIGHT') {
   window.Capacitor.Plugins.Haptics?.impact({ style }).catch(() => {});
 }
 
-function exportCanvas() {
-  // returns the canvas to export, baking in grain/vignette if present
-  if (state.look.grain <= 0 && state.look.vignette <= 0) return canvas;
-  const tmp = document.createElement('canvas');
-  tmp.width = canvas.width;
-  tmp.height = canvas.height;
-  const tctx = tmp.getContext('2d');
-  tctx.drawImage(canvas, 0, 0);
-  tctx.globalCompositeOperation = 'overlay';
-  tctx.drawImage(fxCanvas, 0, 0);
-  return tmp;
+// ---- export ----
+
+let exporting = false;
+const exportOpts = { size: 'screen', bg: 'solid' };
+try {
+  const saved = JSON.parse(localStorage.getItem(EXPORT_KEY));
+  if (saved && ['screen', 'large', 'max'].includes(saved.size)) exportOpts.size = saved.size;
+  if (saved && ['solid', 'clear'].includes(saved.bg)) exportOpts.bg = saved.bg;
+} catch {
+  /* defaults */
+}
+
+// iOS caps a canvas at ~16.7 million pixels; stay just under it everywhere
+const MAX_AREA = 16_000_000;
+
+function exportScale(size) {
+  const base = screenScale();
+  if (!session || size === 'screen') return base;
+  const long = Math.max(session.w, session.h);
+  const areaCap = Math.sqrt(MAX_AREA / (session.w * session.h));
+  const want = size === 'large' ? 3840 / long : 8192 / long;
+  return Math.max(base, Math.min(want, areaCap));
+}
+
+function exportDims(size) {
+  const k = exportScale(size);
+  return [Math.round(session.w * k), Math.round(session.h * k)];
+}
+
+function rebuildExportControls() {
+  const schema = [
+    {
+      key: 'size', label: 'Size', type: 'chips', value: 'screen',
+      options: [
+        { value: 'screen', label: 'Screen' },
+        { value: 'large', label: 'Large' },
+        { value: 'max', label: 'Maximum' },
+      ],
+    },
+    {
+      key: 'bg', label: 'Background', type: 'chips', value: 'solid',
+      options: [
+        { value: 'solid', label: 'Solid' },
+        { value: 'clear', label: 'Transparent' },
+      ],
+    },
+  ];
+  buildControls(els.exportControls, schema, exportOpts, (key, value) => {
+    exportOpts[key] = value;
+    try {
+      localStorage.setItem(EXPORT_KEY, JSON.stringify(exportOpts));
+    } catch {
+      /* best effort */
+    }
+    updateExportNote();
+  });
+  updateExportNote();
+}
+
+function updateExportNote() {
+  if (!session) return;
+  const [w, h] = exportDims(exportOpts.size);
+  const bits = [`${w} × ${h} px`, 'PNG'];
+  if (exportOpts.bg === 'clear') bits.push('background removed, ready to layer');
+  else if (exportOpts.size !== 'screen') bits.push('re-drawn at full detail');
+  els.exportNote.textContent = bits.join(' · ');
+}
+
+const nextTick = () => new Promise((res) => setTimeout(res, 0));
+
+// Re-run the piece on a canvas `k` times the logical size: same seed, same
+// frames, same touches. Throws if it would take too long (the caller then
+// falls back to enlarging what is on screen).
+async function renderAt(k, onProgress) {
+  const s = session;
+  const out = document.createElement('canvas');
+  out.width = Math.round(s.w * k);
+  out.height = Math.round(s.h * k);
+  const octx = out.getContext('2d');
+  if (!octx) throw new Error('canvas');
+  octx.setTransform(out.width / s.w, 0, 0, out.height / s.h, 0, 0);
+  const inst = makeInstance(octx, s, out.width / s.w);
+  const total = Math.max(1, s.frames);
+  const t0 = performance.now();
+  let slice = t0;
+  let f = 0;
+  const breathe = async () => {
+    const now = performance.now();
+    if (now - slice < 24) return;
+    if (now - t0 > 25000) throw new Error('budget');
+    onProgress(f / total);
+    await nextTick();
+    slice = performance.now();
+  };
+  for (const ev of s.log) {
+    while (f < ev[0]) {
+      inst.frame();
+      f++;
+      await breathe();
+    }
+    applyEvent(inst, ev);
+  }
+  let more = true;
+  while (f < total && more !== false) {
+    more = inst.frame();
+    f++;
+    await breathe();
+  }
+  return out;
+}
+
+// Turn the flat background colour into transparency ("colour to alpha"), so
+// line art can sit on top of other artwork: each pixel keeps only as much
+// opacity as it needs to still look the same over the old background.
+function clearBackground(cv, bgHex) {
+  const c = cv.getContext('2d');
+  const bg = [parseInt(bgHex.slice(1, 3), 16), parseInt(bgHex.slice(3, 5), 16), parseInt(bgHex.slice(5, 7), 16)];
+  const STRIP = 256;
+  for (let y = 0; y < cv.height; y += STRIP) {
+    const h = Math.min(STRIP, cv.height - y);
+    const img = c.getImageData(0, y, cv.width, h);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      let a = 0;
+      for (let ch = 0; ch < 3; ch++) {
+        const v = d[i + ch];
+        const b = bg[ch];
+        const need = v > b ? (v - b) / (255 - b) : v < b ? (b - v) / b : 0;
+        if (need > a) a = need;
+      }
+      if (a <= 0.004) {
+        d[i + 3] = 0;
+        continue;
+      }
+      for (let ch = 0; ch < 3; ch++) {
+        const v = (d[i + ch] - bg[ch]) / a + bg[ch];
+        d[i + ch] = v < 0 ? 0 : v > 255 ? 255 : v;
+      }
+      d[i + 3] = Math.round(a * 255);
+    }
+    c.putImageData(img, 0, y);
+  }
+}
+
+async function buildExport(onProgress) {
+  const s = session;
+  const k = exportScale(exportOpts.size);
+  const clear = exportOpts.bg === 'clear';
+  let art;
+  if (exportOpts.size === 'screen' || s.overflow) {
+    art = null;
+  } else {
+    try {
+      art = await renderAt(k, onProgress);
+    } catch {
+      art = null; // too slow or too big to re-run: enlarge the screen render
+    }
+  }
+  const out = document.createElement('canvas');
+  out.width = Math.round(s.w * k);
+  out.height = Math.round(s.h * k);
+  const octx = out.getContext('2d');
+  octx.imageSmoothingQuality = 'high';
+  octx.drawImage(art || buffer, 0, 0, out.width, out.height);
+  if (clear) {
+    clearBackground(out, s.palette.bg);
+  } else if (state.look.grain > 0 || state.look.vignette > 0) {
+    // bake in grain/vignette, painted at the export's own resolution
+    const fx = document.createElement('canvas');
+    fx.width = out.width;
+    fx.height = out.height;
+    paintFx(fx.getContext('2d'), fx.width, fx.height, out.width / fxCanvas.width);
+    octx.globalCompositeOperation = 'overlay';
+    octx.drawImage(fx, 0, 0);
+    octx.globalCompositeOperation = 'source-over';
+  }
+  return out;
 }
 
 async function savePng() {
-  const algo = algoById(state.algoId);
-  const source = exportCanvas();
+  if (exporting || !session) return;
+  exporting = true;
+  const label = els.save.textContent;
+  els.save.disabled = true;
+  const algo = session.algo;
   const safeSeed = state.seed.replace(/[^a-z0-9_-]+/gi, '-');
-  const filename = `geomaker-${algo.id}-${safeSeed}.png`;
+  try {
+    els.save.textContent = 'Rendering…';
+    await nextTick();
+    const source = await buildExport((t) => {
+      els.save.textContent = `Rendering ${Math.round(t * 100)}%`;
+    });
+    const filename = `geomaker-${algo.id}-${safeSeed}-${source.width}x${source.height}.png`;
+    els.save.textContent = 'Saving…';
+    await nextTick();
 
-  if (isNative()) {
-    // native iOS: write to the cache, then open the share sheet (Save Image / Files / Messages…)
-    try {
+    if (isNative()) {
+      // native iOS: write to the cache, then open the share sheet (Save Image / Files / Messages…)
       const { Filesystem, Share } = window.Capacitor.Plugins;
-      const base64 = source.toDataURL('image/png').split(',')[1];
-      const { uri } = await Filesystem.writeFile({ path: filename, data: base64, directory: 'CACHE' });
-      await Share.share({ title: 'GeoMaker', text: filename, url: uri });
-      toast('Ready to save / share');
-    } catch (err) {
-      if (err && /cancel/i.test(err.message || '')) return; // user dismissed the sheet
-      toast('Export failed');
+      const url = source.toDataURL('image/png');
+      if (url.length < 64) throw new Error('too large');
+      const { uri } = await Filesystem.writeFile({ path: filename, data: url.split(',')[1], directory: 'CACHE' });
+      await Share.share({ title: 'GeoMaker', url: uri });
+    } else {
+      // browser: download the PNG
+      const blob = await new Promise((res) => source.toBlob(res, 'image/png'));
+      if (!blob) throw new Error('too large');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast('PNG saved');
     }
-    return;
+  } catch (err) {
+    // the user closing the share sheet is not a failure
+    if (!(err && /cancel/i.test(err.message || ''))) {
+      toast(exportOpts.size === 'screen' ? 'Export failed' : 'That size is too big for this device — try a smaller one');
+    }
+  } finally {
+    exporting = false;
+    els.save.disabled = false;
+    els.save.textContent = label;
   }
-
-  // browser: download the PNG
-  source.toBlob((blob) => {
-    if (!blob) return;
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  });
-  toast('PNG saved');
 }
 
 async function copyLink() {
   updateHash();
   const algo = algoById(state.algoId);
+  const url = SHARE_BASE + location.hash;
   // a human-readable "recipe" of the current piece
   const recipe = `GeoMaker — ${algo.name} · seed "${state.seed}" · ${state.paletteName}`;
 
   if (isNative()) {
-    // native: open the iOS share sheet. capacitor://… isn't a shareable URL, so
-    // share a real link only if a public web host is configured, else the recipe.
+    // native: the iOS share sheet, with a link that reopens this exact piece
     try {
-      const payload = { title: 'GeoMaker', text: recipe, dialogTitle: 'Share this pattern' };
-      if (SHARE_BASE) payload.url = SHARE_BASE + location.hash;
-      await window.Capacitor.Plugins.Share.share(payload);
+      await window.Capacitor.Plugins.Share.share({ title: 'GeoMaker', text: recipe, url, dialogTitle: 'Share this pattern' });
     } catch (err) {
       if (!(err && /cancel/i.test(err.message || ''))) toast('Share failed');
     }
@@ -991,11 +1310,12 @@ async function copyLink() {
   }
 
   // browser: copy the reproducible URL to the clipboard
+  const here = location.protocol === 'https:' ? location.href : url;
   try {
-    await navigator.clipboard.writeText(location.href);
+    await navigator.clipboard.writeText(here);
     toast('Link copied — same seed, same art');
   } catch {
-    window.prompt('Copy this link:', location.href);
+    window.prompt('Copy this link:', here);
   }
 }
 
@@ -1008,6 +1328,12 @@ function toggleChrome(show) {
 }
 
 function init() {
+  let firstRun = false;
+  try {
+    firstRun = !localStorage.getItem(STORAGE_KEY) && location.hash.length < 2;
+  } catch {
+    /* private mode */
+  }
   restore();
   loadFromHash();
   buildCategoryChips();
@@ -1016,7 +1342,7 @@ function init() {
   rebuildLookControls();
   rebuildParamControls();
   updateFavChip();
-  if (isNative()) els.link.textContent = 'Share link';
+  els.aboutGetApp.hidden = isNative(); // the web build points at the App Store app
 
   for (const p of PANES) {
     els.tabs[p].addEventListener('click', () => openSheet(p));
@@ -1052,8 +1378,14 @@ function init() {
       setPlayButton();
     }
   });
-  els.save.addEventListener('click', savePng);
+  els.save.addEventListener('click', () => {
+    noteInteraction();
+    savePng();
+  });
   els.link.addEventListener('click', copyLink);
+  els.exportVesica.addEventListener('click', () => openVesica('geomaker-export'));
+  els.patternsVesica.addEventListener('click', () => openVesica('geomaker-patterns'));
+  els.aboutGetApp.addEventListener('click', () => window.open(storeLink(GEOMAKER_URL, 'geomaker-web'), '_blank'));
   els.fav.addEventListener('click', addFavorite);
   els.immerse.addEventListener('click', () => toggleChrome(false));
   els.showUi.addEventListener('click', () => toggleChrome(true));
@@ -1061,14 +1393,16 @@ function init() {
   els.nudgeClose.addEventListener('click', closeNudge);
   els.nudgeLater.addEventListener('click', closeNudge);
   els.nudgeGet.addEventListener('click', () => {
+    const manual = els.nudge.dataset.from === 'about';
     closeNudge();
-    window.open(VESICA_URL, '_blank');
+    openVesica(manual ? 'geomaker-about' : 'geomaker-card');
   });
   els.nudge.addEventListener('click', (e) => {
     if (e.target === els.nudge) closeNudge();
   });
   els.aboutVesica.addEventListener('click', () => {
     els.about.hidden = true;
+    els.nudge.dataset.from = 'about';
     els.nudge.hidden = false; // manual open — no need to burn the one auto-show
   });
 
@@ -1106,6 +1440,7 @@ function init() {
     } else if (e.key === 'r') regenerate();
     else if (e.key === 'p') els.play.click();
     else if (e.key === 's') savePng();
+    else if (e.key === 'e') openSheet('export');
     else if (e.key === 'c') copyLink();
     else if (e.key === 'h') toggleChrome();
     else if (e.key === 'g') openSheet('patterns');
@@ -1129,8 +1464,27 @@ function init() {
   setupNative();
   armNudgeTimer();
   regenerate();
+  if (firstRun) setTimeout(() => toast('Tap the dice for a new piece · Patterns has 70 more', 4200), 1400);
   requestAnimationFrame(tick);
-  window.__geomakerReady = true; // boot finished — silence the startup-error overlay
+  window.__geomakerReady = true;
+// hooks for test/export.html (only with ?test in the URL)
+if (/[?&]test\b/.test(location.search)) {
+  window.__geomakerTest = {
+    state: () => ({ frames: session.frames, events: session.log.length, finished, idle, playing, w: session.w, h: session.h }),
+    screen: () => buffer,
+    exportOpts,
+    look: state.look,
+    buildExport: () => buildExport(() => {}),
+    exportDims,
+    select: (id, seed) => {
+      state.algoId = id;
+      state.seed = seed;
+      state.params = {};
+      syncUiFromState();
+      regenerate();
+    },
+  };
+} // boot finished — silence the startup-error overlay
 }
 
 // native-only setup (no-ops in a plain browser): light status-bar text over our

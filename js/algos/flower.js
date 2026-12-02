@@ -10,14 +10,14 @@ export default {
   category: 'Geometric',
   description: 'Overlapping circles on a hex lattice — vesica petals and sacred-geometry rosettes.',
   params: [
-    { key: 'rings', label: 'Rings of circles', type: 'range', min: 1, max: 8, step: 1, value: 4 },
-    { key: 'radius', label: 'Circle radius', type: 'range', min: 24, max: 160, step: 2, value: 72 },
-    { key: 'lineWidth', label: 'Line width', type: 'range', min: 0.3, max: 6, step: 0.1, value: 1.6 },
+    { key: 'rings', label: 'Rings of circles', type: 'range', min: 2, max: 8, step: 1, value: 4 },
+    { key: 'radius', label: 'Circle radius', type: 'range', min: 40, max: 160, step: 2, value: 72 },
+    { key: 'lineWidth', label: 'Line width', type: 'range', min: 1.2, max: 6, step: 0.1, value: 1.6 },
     { key: 'rotation', label: 'Rotation', type: 'range', min: 0, max: 360, step: 1, value: 0 },
     { key: 'boundary', label: 'Boundary ring + clip', type: 'checkbox', value: true },
     { key: 'fill', label: 'Stained-glass fill', type: 'checkbox', value: false },
-    { key: 'fillAlpha', label: 'Fill opacity', type: 'range', min: 0.02, max: 0.4, step: 0.01, value: 0.12 },
-    { key: 'opacity', label: 'Line opacity', type: 'range', min: 0.1, max: 1, step: 0.05, value: 0.9 },
+    { key: 'fillAlpha', label: 'Fill opacity', type: 'range', min: 0.06, max: 0.4, step: 0.01, value: 0.12 },
+    { key: 'opacity', label: 'Line opacity', type: 'range', min: 0.55, max: 1, step: 0.05, value: 0.9 },
     {
       key: 'colorMode', label: 'Color by', type: 'select', value: 'ring',
       options: [

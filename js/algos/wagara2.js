@@ -41,61 +41,54 @@ function createEngine(style, { ctx, width, height, rng, palette, params }) {
       const center = (q, r) => [s * Math.sqrt(3) * (q + r / 2), s * 1.5 * r];
       const cols = Math.ceil(D / (s * Math.sqrt(3))) + 4;
       const rows = Math.ceil(D / (s * 1.5)) + 4;
+      // every trefoil has the same outline: work it out once, relative to its
+      // anchor hex (the 18 hex edges minus the 3 inner seams, which appear twice)
+      const hexes = [[0, 0], [1, 0], [0, 1]].map(([q, r]) => center(q, r));
+      const edges = [];
+      for (const [cx, cy] of hexes) {
+        for (let k = 0; k < 6; k++) edges.push([corner(cx, cy, k), corner(cx, cy, (k + 1) % 6)]);
+      }
+      const outline = edges.filter(([[ax, ay], [bx, by]], i) => !edges.some(([[cx2, cy2], [dx, dy]], j) =>
+        i !== j && Math.abs((cx2 + dx) / 2 - (ax + bx) / 2) < 0.01 && Math.abs((cy2 + dy) / 2 - (ay + by) / 2) < 0.01));
+      // only the part of the lattice that lands on the canvas
+      const x0 = (D - width) / 2 - 3 * s;
+      const x1 = (D + width) / 2 + 3 * s;
+      const y0 = (D - height) / 2 - 3 * s;
+      const y1 = (D + height) / 2 + 3 * s;
+      const fills = new Map(); // tone -> Path2D
+      const lines = new Path2D();
       for (let r = -3; r < rows; r++) {
         for (let q = -3 - Math.ceil(r / 2); q < cols - Math.floor(r / 2); q++) {
           if (((q + 2 * r) % 3 + 3) % 3 !== 0) continue; // trefoil anchors only
-          const cluster = [[q, r], [q + 1, r], [q, r + 1]];
-          const t = ((q - r) % 5 + 5) % 5 / 5;
-          const fill = tone(t);
-          // collect the 18 edges; the 6 duplicated ones are the inner seams
-          const edges = [];
-          for (const [cq, cr] of cluster) {
-            const [cx, cy] = center(cq, cr);
-            for (let k = 0; k < 6; k++) {
-              edges.push([corner(cx, cy, k), corner(cx, cy, (k + 1) % 6)]);
-            }
-          }
+          const [ox, oy] = center(q, r);
+          if (ox < x0 || ox > x1 || oy < y0 || oy > y1) continue;
+          const fill = tone(((q - r) % 5 + 5) % 5 / 5);
           if (fill) {
-            ctx.fillStyle = fill;
-            ctx.beginPath();
-            for (const [cq, cr] of cluster) {
-              const [cx, cy] = center(cq, cr);
-              const [x0, y0] = corner(cx, cy, 0);
-              ctx.moveTo(x0, y0);
-              for (let k = 1; k < 6; k++) {
-                const [x, y] = corner(cx, cy, k);
-                ctx.lineTo(x, y);
+            let path = fills.get(fill);
+            if (!path) fills.set(fill, (path = new Path2D()));
+            for (const [hx, hy] of hexes) {
+              for (let k = 0; k < 6; k++) {
+                const [x, y] = corner(ox + hx, oy + hy, k);
+                if (k === 0) path.moveTo(x, y);
+                else path.lineTo(x, y);
               }
-              ctx.closePath();
-            }
-            ctx.fill();
-          }
-          // stroke outer boundary bold (edges that appear once)
-          ctx.strokeStyle = ink;
-          ctx.lineWidth = P.lineWidth;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          for (let i = 0; i < edges.length; i++) {
-            const [[ax, ay], [bx, by]] = edges[i];
-            const mx = (ax + bx) / 2;
-            const my = (ay + by) / 2;
-            let shared = false;
-            for (let j = 0; j < edges.length; j++) {
-              if (i === j) continue;
-              const [[cx2, cy2], [dx, dy]] = edges[j];
-              if (Math.abs((cx2 + dx) / 2 - mx) < 0.01 && Math.abs((cy2 + dy) / 2 - my) < 0.01) {
-                shared = true;
-                break;
-              }
-            }
-            if (!shared) {
-              ctx.moveTo(ax, ay);
-              ctx.lineTo(bx, by);
+              path.closePath();
             }
           }
-          ctx.stroke();
+          for (const [[ax, ay], [bx, by]] of outline) {
+            lines.moveTo(ox + ax, oy + ay);
+            lines.lineTo(ox + bx, oy + by);
+          }
         }
       }
+      for (const [fill, path] of fills) {
+        ctx.fillStyle = fill;
+        ctx.fill(path);
+      }
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = P.lineWidth;
+      ctx.lineCap = 'round';
+      ctx.stroke(lines);
     }
 
     // ---- matsukawabishi: stepped pine-bark lozenges, two-tone lattice ----

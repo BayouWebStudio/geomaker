@@ -10,14 +10,14 @@ export default {
   name: 'Silk Flow',
   description: 'Thousands of particles ride a hidden noise field, weaving silky ribbons.',
   params: [
-    { key: 'particles', label: 'Particles', type: 'range', min: 200, max: 6000, step: 100, value: 2400 },
-    { key: 'noiseScale', label: 'Noise scale', type: 'range', min: 0.0004, max: 0.012, step: 0.0002, value: 0.0024 },
+    { key: 'particles', label: 'Particles', type: 'range', min: 700, max: 6000, step: 100, value: 2400 },
+    { key: 'noiseScale', label: 'Noise scale', type: 'range', min: 0.0006, max: 0.012, step: 0.0002, value: 0.0024 },
     { key: 'octaves', label: 'Detail (octaves)', type: 'range', min: 1, max: 5, step: 1, value: 2 },
-    { key: 'swirl', label: 'Swirl', type: 'range', min: 0.3, max: 6, step: 0.1, value: 2.2 },
-    { key: 'speed', label: 'Flow speed', type: 'range', min: 0.4, max: 5, step: 0.1, value: 1.6 },
-    { key: 'lineWidth', label: 'Stroke width', type: 'range', min: 0.3, max: 5, step: 0.1, value: 0.9 },
-    { key: 'alpha', label: 'Ink opacity', type: 'range', min: 0.02, max: 0.5, step: 0.01, value: 0.09 },
-    { key: 'ink', label: 'Ink amount', type: 'range', min: 80, max: 1500, step: 20, value: 420 },
+    { key: 'swirl', label: 'Swirl', type: 'range', min: 0.5, max: 6, step: 0.1, value: 2.2 },
+    { key: 'speed', label: 'Flow speed', type: 'range', min: 0.8, max: 5, step: 0.1, value: 1.6 },
+    { key: 'lineWidth', label: 'Stroke width', type: 'range', min: 0.8, max: 5, step: 0.1, value: 0.9 },
+    { key: 'alpha', label: 'Ink opacity', type: 'range', min: 0.09, max: 0.5, step: 0.01, value: 0.09 },
+    { key: 'ink', label: 'Ink amount', type: 'range', min: 200, max: 1500, step: 20, value: 420 },
     {
       key: 'colorMode', label: 'Color by', type: 'select', value: 'angle',
       options: [

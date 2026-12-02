@@ -2,7 +2,7 @@
 // capped-resolution buffer and upscaled. Interactive: in Mandelbrot mode drag to
 // pan; in Julia mode drag to set the seed c and watch the set morph.
 
-import { clamp, samplePalette, hexToRgb } from '../core/util.js';
+import { clamp, samplePalette, hexToRgb, gridDetail } from '../core/util.js';
 
 const MAXW = 680;
 
@@ -25,9 +25,10 @@ export default {
     { key: 'cycles', label: 'Colour cycles', type: 'range', min: 0.5, max: 6, step: 0.5, value: 2 },
   ],
 
-  create({ ctx, width, height, palette, params }) {
+  create({ ctx, width, height, palette, params, detail }) {
     const P = params;
-    const scale = Math.min(1, MAXW / width);
+    const base = Math.min(1, MAXW / width);
+    const scale = base * gridDetail(width * base, height * base, detail);
     const gw = Math.max(2, Math.round(width * scale));
     const gh = Math.max(2, Math.round(height * scale));
     const off = document.createElement('canvas');
@@ -38,8 +39,11 @@ export default {
     const data = img.data;
     for (let i = 3; i < data.length; i += 4) data[i] = 255;
 
-    let centerX = P.mode === 'julia' ? 0 : -0.6;
-    let centerY = 0;
+    // Mandelbrot zooms toward Seahorse Valley on the set's edge: zooming on
+    // the old fixed centre just filled the screen with the flat interior.
+    const z = Math.max(1, P.zoom);
+    let centerX = P.mode === 'julia' ? 0 : -0.743643887 + (-0.6 + 0.743643887) / z;
+    let centerY = P.mode === 'julia' ? 0 : 0.131825904 - 0.131825904 / z;
     let cRe = P.juliaRe;
     let cIm = P.juliaIm;
     let dirty = true;

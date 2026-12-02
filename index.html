@@ -12,6 +12,8 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="GeoMaker">
+  <!-- Safari on iPhone/iPad offers the App Store app from the hosted web build (ignored inside the app) -->
+  <meta name="apple-itunes-app" content="app-id=6788042136">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='none' stroke='%2345d4a8' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%2345d4a8'/%3E%3C/svg%3E">
@@ -75,6 +77,10 @@
           <p id="fav-empty" class="empty-note" hidden>Nothing saved yet — tap the ♥ up top to keep a piece you love.</p>
         </div>
         <div id="pattern-grid"></div>
+        <button id="patterns-vesica" class="vesica-row" type="button">
+          <span class="vesica-row-title">Want to draw your own? <span aria-hidden="true">↗</span></span>
+          <span class="vesica-row-sub">Vesica Studio is our sacred-geometry drawing app — mandalas, grids and patterns, line by line.</span>
+        </button>
       </section>
 
       <section id="pane-style" class="pane" hidden>
@@ -102,9 +108,22 @@
         <div class="transport">
           <button id="btn-regen" title="Redraw with current settings (R)">Redraw</button>
           <button id="btn-play" title="Pause / resume (P)">Pause</button>
-          <button id="btn-link" title="Share this exact pattern (C)">Copy link</button>
         </div>
         <div id="param-controls"></div>
+      </section>
+
+      <section id="pane-export" class="pane" hidden>
+        <h3 class="pane-title">Save</h3>
+        <div id="export-controls"></div>
+        <p id="export-note" class="desc"></p>
+        <div class="transport export-actions">
+          <button id="btn-export" class="primary" title="Save / share image (S)">Save image</button>
+          <button id="btn-link" title="Share this exact pattern (C)">Share link</button>
+        </div>
+        <button id="export-vesica" class="vesica-row" type="button">
+          <span class="vesica-row-title">Keep going in Vesica Studio <span aria-hidden="true">↗</span></span>
+          <span class="vesica-row-sub">Save with a transparent background, then use Import Image in Vesica Studio to bring it in as a layer and draw over it by hand.</span>
+        </button>
       </section>
 
     </div>
@@ -127,7 +146,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h8.6M17.4 6.5H20M4 12h2.6M11.4 12H20M4 17.5h6.6M15.4 17.5H20"/><circle cx="15" cy="6.5" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="13" cy="17.5" r="2.2"/></svg>
       <span>Tune</span>
     </button>
-    <button class="dock-tab" id="btn-save" title="Save / share image (S)">
+    <button class="dock-tab" id="tab-export" data-pane="export" title="Save / share (E)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14V3.6M8.4 6.8 12 3.2l3.6 3.6M7.5 10.5H5v10h14v-10h-2.5"/></svg>
       <span>Save</span>
     </button>
@@ -144,12 +163,13 @@
       <p><a id="privacy-link" class="ext-link" href="https://vesica.studio/geomaker-privacy.html" target="_blank" rel="noopener">Full privacy policy ↗</a></p>
       <h3>Support</h3>
       <p><a href="mailto:support@vesica.studio">support@vesica.studio</a> · <a class="ext-link" href="https://vesica.studio" target="_blank" rel="noopener">vesica.studio</a></p>
+      <button id="about-get-app" class="link-btn" type="button">Get GeoMaker for iPhone &amp; iPad — free ↗</button>
       <button id="about-vesica" class="link-btn" type="button">More from us — Vesica Studio ↗</button>
       <div class="kbd-hints">
         <h3>Shortcuts</h3>
         <p>
           <kbd>space</kbd> surprise · <kbd>g</kbd> patterns · <kbd>f</kbd> favorite · <kbd>r</kbd> redraw<br>
-          <kbd>p</kbd> pause · <kbd>s</kbd> save png · <kbd>c</kbd> copy link · <kbd>h</kbd> hide ui
+          <kbd>p</kbd> pause · <kbd>s</kbd> save png · <kbd>e</kbd> save options · <kbd>c</kbd> copy link · <kbd>h</kbd> hide ui
         </p>
       </div>
       <p class="about-foot">Made by Vesica Studio · No data collected · Works offline</p>
@@ -164,7 +184,7 @@
       <ul class="promo-list">
         <li><strong>Vesica Studio</strong> is our sacred-geometry drawing app</li>
         <li>Build your own custom patterns, line by line — grids, mandalas, flower-of-life constructions</li>
-        <li>Everything you make there pairs beautifully with GeoMaker</li>
+        <li>Save any GeoMaker pattern with a transparent background and draw over it there as a layer</li>
       </ul>
       <button id="nudge-get" class="promo-buy" type="button">Get Vesica Studio ↗</button>
       <button id="nudge-later" class="link-btn" type="button">Maybe later</button>

@@ -288,11 +288,17 @@ function createEngine(style, { ctx, width, height, palette, params }) {
     const dot = Math.max(0.8, P.lineWidth * 0.55);
     const rowsN = Math.ceil(D / rowStep) + 3;
     const colsN = Math.ceil(D / colStep) + 3;
+    const vx0 = (D - width) / 2 - R;
+    const vx1 = (D + width) / 2 + R;
+    const vy0 = (D - height) / 2 - R;
+    const vy1 = (D + height) / 2 + R;
     for (let j = -2; j < rowsN; j++) {
       const y = j * rowStep;
+      if (y < vy0 || y > vy1) continue;
       const off = j % 2 === 0 ? 0 : colStep / 2;
       for (let i = -2; i < colsN; i++) {
         const x = i * colStep + off;
+        if (x < vx0 || x > vx1) continue;
         // erase what's behind this fan so the scales overlap cleanly
         ctx.beginPath();
         ctx.arc(x, y, R * 0.98, 0, TAU);

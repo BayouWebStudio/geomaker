@@ -64,6 +64,18 @@ export const ALGORITHMS = [
   mandelbrot, lsystem, apollonian, attractor,
 ];
 
+// The Japanese collection is browsed as its own group, whatever family each
+// generator was written under.
+const JAPANESE = new Set([
+  'seigaiha', 'shippo', 'kikko', 'kagome', 'yagasuri', 'uroko', 'ichimatsu', 'bishamon', 'matsukawa',
+  'tatewaku', 'hanabishi', 'raimon', 'kojitsunagi', 'shokko', 'fundo', 'wachigai', 'samekomon', 'amime',
+  'sayagata', 'asanoha', 'kumiko', 'irezumi', 'kiku', 'shibori', 'suminagashi', 'kintsugi',
+]);
+for (const algo of ALGORITHMS) {
+  if (JAPANESE.has(algo.id)) algo.category = 'Japanese';
+  else if (!algo.category) algo.category = 'Organic';
+}
+
 export function algoById(id) {
   return ALGORITHMS.find((a) => a.id === id) || ALGORITHMS[0];
 }

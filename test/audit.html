@@ -1,0 +1,238 @@
+<!doctype html>
+<!-- Engine audit harness: runs every generator at a given logical size and
+     reports errors, timings, blank renders and never-idle loops. Open with
+     ?w=430&h=932&mode=default|min|max|options|touch&from=0  (served from the
+     repo root: python3 -m http.server 8123 → /test/audit.html) -->
+<meta charset="utf-8">
+<title>GeoMaker audit</title>
+<body style="margin:0;background:#222;color:#ccc;font:12px monospace">
+<div id="log"></div>
+<canvas id="sheet"></canvas>
+<script type="module">
+import { createRng } from '../js/core/rng.js';
+import { createNoise } from '../js/core/noise.js';
+import { PALETTES } from '../js/core/palettes.js';
+import { ALGORITHMS } from '../js/algos/index.js';
+
+const q = new URLSearchParams(location.search);
+const W = +q.get('w') || 430;
+const H = +q.get('h') || 932;
+const mode = q.get('mode') || 'default';
+const from = +q.get('from') || 0;
+const only = q.get('only');
+const palName = q.get('pal') || 'Graphite';
+const seed = q.get('seed') || 'audit-1';
+const FRAME_CAP = +q.get('frames') || 400;
+const TIME_CAP = +q.get('ms') || 3000;
+const palette = PALETTES.find((p) => p.name === palName) || PALETTES[0];
+
+const cols = +q.get('cols') || 10;
+const tw = +q.get('tw') || 150;
+const th = Math.round((tw * H) / W);
+const sheet = document.getElementById('sheet');
+const list = ALGORITHMS.filter((a) => !only || a.id === only);
+sheet.width = cols * tw;
+sheet.height = Math.ceil(list.length / cols) * (th + 12);
+const sctx = sheet.getContext('2d');
+sctx.fillStyle = '#222';
+sctx.fillRect(0, 0, sheet.width, sheet.height);
+
+// MessageChannel yields are not throttled in background tabs (setTimeout is)
+const mc = new MessageChannel();
+const waiters = [];
+mc.port1.onmessage = () => waiters.shift()?.();
+const yieldNow = () => new Promise((res) => {
+  let done = false;
+  const fin = () => { if (!done) { done = true; res(); } };
+  waiters.push(fin);
+  mc.port2.postMessage(0);
+  setTimeout(fin, 1500); // safety net if a message is ever dropped
+});
+
+// count real drawing calls so we can tell an idle frame from a working one
+const DRAW_OPS = ['fill', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'drawImage', 'putImageData', 'fillText', 'strokeText'];
+function countOps(ctx) {
+  const c = { n: 0 };
+  for (const k of DRAW_OPS) {
+    const orig = ctx[k];
+    ctx[k] = function (...a) { c.n++; return orig.apply(this, a); };
+  }
+  return c;
+}
+
+window.__audit = { done: false, i: from, current: null, results: [], total: list.length };
+
+function defaults(algo) {
+  const o = {};
+  for (const d of algo.params) o[d.key] = d.value;
+  return o;
+}
+
+function variants(algo) {
+  const base = defaults(algo);
+  if (mode === 'default' || mode === 'touch') return [['default', base]];
+  if (mode === 'min' || mode === 'max') {
+    const o = { ...base };
+    for (const d of algo.params) if (d.type === 'range') o[d.key] = d[mode];
+    return [[mode, o]];
+  }
+  if (mode === 'options') {
+    const out = [];
+    for (const d of algo.params) {
+      if (d.type === 'select' || d.type === 'chips') {
+        for (const opt of d.options) {
+          if (String(opt.value) === String(d.value)) continue;
+          out.push([`${d.key}=${opt.value}`, { ...base, [d.key]: String(opt.value) }]);
+        }
+      } else if (d.type === 'checkbox') {
+        out.push([`${d.key}=${!d.value}`, { ...base, [d.key]: !d.value }]);
+      }
+    }
+    return out;
+  }
+  return [['default', base]];
+}
+
+function stats(cv) {
+  // downsample and measure how much the image differs from a flat fill
+  const s = document.createElement('canvas');
+  s.width = 48;
+  s.height = 96;
+  const c = s.getContext('2d', { willReadFrequently: true });
+  c.drawImage(cv, 0, 0, 48, 96);
+  const d = c.getImageData(0, 0, 48, 96).data;
+  let sum = 0;
+  let sum2 = 0;
+  const n = d.length / 4;
+  const buckets = new Set();
+  for (let i = 0; i < d.length; i += 4) {
+    const l = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
+    sum += l;
+    sum2 += l * l;
+    buckets.add(((d[i] >> 4) << 8) | ((d[i + 1] >> 4) << 4) | (d[i + 2] >> 4));
+  }
+  const mean = sum / n;
+  // quadrant coverage: flag pieces that leave a big empty region
+  const quad = [0, 0, 0, 0];
+  const bg = [d[0], d[1], d[2]];
+  for (let y = 0; y < 96; y++) {
+    for (let x = 0; x < 48; x++) {
+      const i = (y * 48 + x) * 4;
+      const diff = Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]);
+      if (diff > 24) quad[(y < 48 ? 0 : 2) + (x < 24 ? 0 : 1)]++;
+    }
+  }
+  return { sd: Math.sqrt(Math.max(0, sum2 / n - mean * mean)), colors: buckets.size, quad: quad.map((v) => +(v / (24 * 48)).toFixed(2)) };
+}
+
+async function runOne(algo, label, params, slot) {
+  const cv = document.createElement('canvas');
+  const dpr = 2;
+  cv.width = W * dpr;
+  cv.height = H * dpr;
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = palette.bg;
+  ctx.fillRect(0, 0, W, H);
+  const rng = createRng(`${seed}::${algo.id}`);
+  const noise = createNoise(rng);
+  const r = { id: algo.id, name: algo.name, cat: algo.category || 'Organic', label, interactive: !!algo.interactive };
+  window.__audit.current = `${algo.id} [${label}]`;
+  try {
+    const ops = countOps(ctx);
+    let lastWork = 0;
+    let t = performance.now();
+    const inst = algo.create({ ctx, width: W, height: H, rng, noise, palette, params });
+    r.createMs = Math.round(performance.now() - t);
+    let frames = 0;
+    let maxMs = 0;
+    let finished = false;
+    const t0 = performance.now();
+    let firstMs = 0;
+    while (frames < FRAME_CAP && performance.now() - t0 < TIME_CAP) {
+      t = performance.now();
+      const before = ops.n;
+      const res = inst.frame();
+      const dt = performance.now() - t;
+      if (ops.n !== before) lastWork = frames;
+      if (frames === 0) firstMs = dt;
+      maxMs = Math.max(maxMs, dt);
+      frames++;
+      if (res === false) {
+        finished = true;
+        break;
+      }
+      if (frames % 20 === 0) await yieldNow();
+    }
+    r.frames = frames;
+    r.lastWork = lastWork; // index of the last frame that actually drew
+    r.finished = finished;
+    r.firstMs = Math.round(firstMs);
+    r.maxMs = Math.round(maxMs);
+    r.totalMs = Math.round(performance.now() - t0);
+    r.handlers = ['onDown', 'onMove', 'onUp'].filter((k) => inst[k]).join(',');
+    if (mode === 'touch' && r.handlers) {
+      // a tap, then a drag across the piece, then frames; any throw is a bug
+      const tap = (x, y) => {
+        inst.onDown?.(x, y, 0);
+        inst.onUp?.(x, y, 0, 0);
+      };
+      tap(W * 0.3, H * 0.3);
+      tap(0, 0);
+      tap(W, H);
+      tap(-20, H + 40);
+      inst.onDown?.(W * 0.2, H * 0.5, 0);
+      let px = W * 0.2;
+      let dist = 0;
+      for (let k = 1; k <= 40; k++) {
+        const x = W * 0.2 + (W * 0.6 * k) / 40;
+        const y = H * 0.5 + Math.sin(k / 4) * 80;
+        inst.onMove?.(x, y, x - px, 2, 0);
+        dist += x - px;
+        px = x;
+        if (k % 4 === 0) inst.frame();
+      }
+      inst.onUp?.(W * 0.8, H * 0.5, dist, 0);
+      let tm = 0;
+      let idle = false;
+      for (let k = 0; k < 120; k++) {
+        t = performance.now();
+        const res = inst.frame();
+        tm = Math.max(tm, performance.now() - t);
+        if (res === false) {
+          idle = true;
+          break;
+        }
+      }
+      r.touchMaxMs = Math.round(tm);
+      r.idleAfterTouch = idle;
+    }
+    Object.assign(r, stats(cv));
+  } catch (err) {
+    r.error = String(err && err.stack ? err.stack.split('\n').slice(0, 3).join(' | ') : err);
+  }
+  if (slot !== null) {
+    const x = (slot % cols) * tw;
+    const y = Math.floor(slot / cols) * (th + 12);
+    sctx.drawImage(cv, x, y, tw, th);
+    sctx.fillStyle = r.error ? '#f55' : '#ddd';
+    sctx.font = '9px monospace';
+    sctx.fillText(`${slot} ${algo.id}`.slice(0, 26), x + 2, y + th + 9);
+  }
+  return r;
+}
+
+(async () => {
+  for (let i = from; i < list.length; i++) {
+    window.__audit.i = i;
+    const vs = variants(list[i]);
+    for (let v = 0; v < vs.length; v++) {
+      const r = await runOne(list[i], vs[v][0], vs[v][1], v === 0 ? i : null);
+      window.__audit.results.push(r);
+      await yieldNow();
+    }
+  }
+  window.__audit.done = true;
+  document.getElementById('log').textContent = 'done';
+})();
+</script>

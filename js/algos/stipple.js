@@ -23,11 +23,11 @@ export default {
         { value: 'linear', label: 'vertical fade' },
       ],
     },
-    { key: 'dots', label: 'Dot count', type: 'range', min: 1000, max: 40000, step: 500, value: 14000 },
+    { key: 'dots', label: 'Dot count', type: 'range', min: 3500, max: 40000, step: 500, value: 14000 },
     { key: 'fieldScale', label: 'Field scale', type: 'range', min: 0.0008, max: 0.012, step: 0.0002, value: 0.003 },
-    { key: 'contrast', label: 'Contrast', type: 'range', min: 0.4, max: 4, step: 0.05, value: 1.6 },
-    { key: 'dotMin', label: 'Dot size (sparse)', type: 'range', min: 0.2, max: 3, step: 0.1, value: 0.5 },
-    { key: 'dotMax', label: 'Dot size (dense)', type: 'range', min: 0.6, max: 6, step: 0.1, value: 2.2 },
+    { key: 'contrast', label: 'Contrast', type: 'range', min: 0.6, max: 4, step: 0.05, value: 1.6 },
+    { key: 'dotMin', label: 'Dot size (sparse)', type: 'range', min: 0.6, max: 3, step: 0.1, value: 0.6 },
+    { key: 'dotMax', label: 'Dot size (dense)', type: 'range', min: 1.6, max: 6, step: 0.1, value: 2.2 },
     { key: 'spacing', label: 'Even spacing', type: 'checkbox', value: true },
     { key: 'invert', label: 'Invert field', type: 'checkbox', value: false },
     {
@@ -110,8 +110,10 @@ export default {
       frame() {
         const batch = 900;
         let n = 0;
-        while (n < batch && placed < P.dots && attempts < maxAttempts) {
+        let tries = 0; // rejected samples get expensive as the page fills up
+        while (n < batch && tries < 5000 && placed < P.dots && attempts < maxAttempts) {
           attempts++;
+          tries++;
           const x = rng.random() * width;
           const y = rng.random() * height;
           const f = density(x, y);

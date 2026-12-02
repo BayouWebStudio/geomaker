@@ -77,3 +77,11 @@ export function adjustSaturation(hex, factor) {
   const [h, s, l] = rgbToHsl(...hexToRgb(hex));
   return rgbToHex(hslToRgb(h, clamp(s * factor, 0, 1), l));
 }
+
+// Pixel-field generators compute on a grid and scale it up to the canvas. On
+// screen that grid is one cell per CSS pixel (detail 1). A large export asks
+// for more (detail = output pixels per CSS pixel); this caps the request so
+// the grid stays under `maxPx` cells and a save never takes minutes.
+export function gridDetail(gw, gh, detail, maxPx = 6e6) {
+  return Math.max(1, Math.min(detail || 1, Math.sqrt(maxPx / (gw * gh))));
+}

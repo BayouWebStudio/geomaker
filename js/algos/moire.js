@@ -3,7 +3,7 @@
 // and upscaled to the canvas.
 // Interactive: drag to move the second grating's center and shimmer the moiré.
 
-import { clamp, samplePalette, hexToRgb } from '../core/util.js';
+import { clamp, samplePalette, hexToRgb, gridDetail } from '../core/util.js';
 
 const MAXW = 760; // cap the compute width; the field is upscaled to the canvas
 
@@ -36,9 +36,10 @@ export default {
     { key: 'softness', label: 'Softness', type: 'range', min: 0, max: 1, step: 0.05, value: 0.4 },
   ],
 
-  create({ ctx, width, height, palette, params }) {
+  create({ ctx, width, height, palette, params, detail }) {
     const P = params;
-    const scale = Math.min(1, MAXW / width);
+    const base = Math.min(1, MAXW / width);
+    const scale = base * gridDetail(width * base, height * base, detail);
     const gw = Math.max(2, Math.round(width * scale));
     const gh = Math.max(2, Math.round(height * scale));
     const off = document.createElement('canvas');

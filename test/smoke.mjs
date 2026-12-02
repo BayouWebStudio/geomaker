@@ -77,7 +77,7 @@ import { ALGORITHMS } from '../js/algos/index.js';
     assert.ok(!ids.has(algo.id), `duplicate algo id ${algo.id}`);
     ids.add(algo.id);
     assert.equal(typeof algo.create, 'function');
-    if (algo.category) assert.ok(['Organic', 'Geometric', 'Fractal'].includes(algo.category), `bad category in ${algo.id}`);
+    assert.ok(['Organic', 'Geometric', 'Fractal', 'Japanese'].includes(algo.category), `bad category in ${algo.id}`);
     if (algo.interactive) assert.ok(typeof algo.hint === 'string' && algo.hint.length, `interactive ${algo.id} needs a hint`);
     const keys = new Set();
     for (const def of algo.params) {
